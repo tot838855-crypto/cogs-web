@@ -44,3 +44,8 @@ test('หลายสาขาในไฟล์เดียวแยกกั�
   const r = base(); r.splice(-1, 0, ['สาขาสอง'], row('Sauce', 'ซอส', 10, 2, 1));
   assert.deepEqual(COGS.parseBook([{ name: 's', rows: r }], 'f').records.map(x => [x.center, x.items.length]), [['สาขาทดสอบ', 6], ['สาขาสอง', 1]]);
 });
+
+test('เฉลี่ยใช้ต่อวัน = Actual ÷ จำนวนวันในรายงาน', () => {
+  const a = run(base()), i = a.items.find(x => x.item === 'ไก่');
+  assert.equal(a.days, 7); assert.equal(i.day, 12 / 7);
+});

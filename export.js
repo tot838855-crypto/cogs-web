@@ -11,7 +11,7 @@ const COGS_XLSX = (() => {
     ws.getCell('A2').font = { bold: true, size: 14 };
     ws.getCell('A3').value = 'Business Dates';
     ws.getCell('B3').value = rec.start ? [rec.start, rec.end].map(d => { const [y, m, x] = d.split('-').map(Number); return `${m}/${x}/${y}`; }).join(' - ') : rec.source;
-    const head = [...COGS.FIELDS.map(f => COGS.LABEL[f]), 'Var.Bath', 'Theo.Bath', 'Use.Bath'];
+    const head = [...COGS.FIELDS.map(f => COGS.LABEL[f]), 'Var.Bath', 'Theo.Bath', 'Use.Bath', ...(a.days ? ['เฉลี่ยใช้/วัน'] : [])];
     head.forEach((h, i) => {
       const c = ws.getCell(4, i + 1); c.value = h; c.alignment = { wrapText: true, vertical: 'middle' };
       c.fill = fill(i > 12 ? GREEN : GREY); c.font = { bold: true, color: { argb: i > 12 ? 'FFFFFFFF' : 'FF000000' } };
@@ -23,6 +23,7 @@ const COGS_XLSX = (() => {
       [[`D${r}*M${r}`, it.varB], [`J${r}*D${r}`, it.theoB], [`N${r}+O${r}`, it.useB]].forEach(([formula, result], i) => {
         const c = ws.getCell(r, 14 + i); c.value = { formula, result }; c.numFmt = '#,##0.00'; c.fill = fill(YELLOW);
       });
+      if (a.days) { const c = ws.getCell(r, 17); c.value = { formula: `I${r}/${a.days}`, result: it.day }; c.numFmt = '#,##0.000'; }
     });
     const byGroup = (list, col) => list.map(g => `SUMIF(A:A,${crit(g.group)},${col}:${col})`).join('+') || '0';
     const L = a.line, put = (ref, value, fmt) => { const c = ws.getCell(ref); c.value = value; if (fmt) c.numFmt = fmt; return c; };
@@ -39,7 +40,7 @@ const COGS_XLSX = (() => {
       put('V' + r, { formula: `IF(U$4>0,U${r}/U$4,"")`, result: L[k].pct == null ? '' : L[k].pct / 100 }, '0.00%');
       put('W' + r, L[k].target / 100, '0.0%');
     });
-    [20, 44, 18, ...Array(10).fill(12), 13, 13, 13, 3, 3, 3, 14, 15, 11, 10].forEach((w, i) => ws.getColumn(i + 1).width = w);
+    [20, 44, 18, ...Array(10).fill(12), 13, 13, 13, 13, 3, 3, 14, 15, 11, 10].forEach((w, i) => ws.getColumn(i + 1).width = w);
   }
 
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

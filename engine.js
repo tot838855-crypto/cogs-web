@@ -155,9 +155,11 @@ const COGS = (() => {
   function analyze(rec, cfg = {}, others = []) {
     const targets = { ...TARGETS, ...cfg.targets };
     const seen = new Set(others.flatMap(o => o.items.map(i => i.item)));
+    // จำนวนวันในรายงาน นับทั้งวันแรกและวันสุดท้าย
+    const d = rec.start && rec.end ? Math.round((Date.parse(rec.end) - Date.parse(rec.start)) / 864e5) + 1 : 0, days = d > 0 ? d : null;
     const items = rec.items.map(i => {
       const ru = rule(i.group, cfg), varB = i.price * i.vari, theoB = i.theo * i.price;
-      return { ...i, ...ru, varB, theoB, useB: varB + theoB, wasteB: i.usage * i.price,
+      return { ...i, ...ru, varB, theoB, useB: varB + theoB, wasteB: i.usage * i.price, day: days ? i.actual / days : null,
         noRecipe: i.theo === 0 && i.actual !== 0, fresh: seen.size > 0 && !seen.has(i.item) };
     });
     const inVar = items.filter(i => i.inVar);
@@ -186,7 +188,7 @@ const COGS = (() => {
     const off = (a, b) => Math.abs(a - b) > 0.02 + Math.abs(a) * 1e-6;
 
     return {
-      items, groups, lines, line: Object.fromEntries(lines.map(l => [l.key, l])), sale, targets, wasteAuto,
+      items, days, groups, lines, line: Object.fromEntries(lines.map(l => [l.key, l])), sale, targets, wasteAuto,
       noRecipeB: sum(noRecipe, i => i.varB), recipeVarB: baht.variance - sum(noRecipe, i => i.varB),
       checks: {
         noRecipe: noRecipe.sort((a, b) => Math.abs(b.varB) - Math.abs(a.varB)),

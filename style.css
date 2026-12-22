@@ -130,14 +130,15 @@ table select{padding:4px 8px;border-radius:8px}
 #list{font-size:15px}
 #list th{position:sticky;top:0;background:var(--green);color:#fff;z-index:2;padding:0}
 #list th button{font:inherit;color:inherit;background:none;border:0;width:100%;min-height:48px;padding:8px 10px;text-align:inherit;cursor:pointer;white-space:normal;line-height:1.25}#list th button:hover{background:#ffffff1f}
-#list .nm{white-space:normal;min-width:200px;max-width:290px;padding-left:16px}#list th.nm{padding:0}#list th.nm button{padding-left:16px}
+#list .nm{white-space:normal;overflow-wrap:break-word;min-width:200px;max-width:290px;padding-left:16px}#list th.nm{padding:0}#list th.nm button{padding-left:16px}
 #list.pin .nm{position:sticky;left:0;background:var(--bg);z-index:1;box-shadow:1px 0 var(--rule)}#list.pin th.nm{background:var(--green);z-index:3}
 #list tbody tr:hover td{background:light-dark(#f0f5f1,#16241e)}#list tr:last-child td{border-bottom:0}
 /* สามช่องคำนวณ: Var. Theo. Use */
 #list td.c,#list tbody tr:hover td.c{background:var(--calc);font-size:16px;font-weight:600;color:light-dark(#10231c,#fff);border-bottom-color:light-dark(#e3c25c,#6b5a1c)}#list tbody tr:hover td.c{background:light-dark(#ffdb75,#52450f)}
 #list td.c.o{color:light-dark(#a82411,#ffa793)}#list td.c.u{color:light-dark(#0b4a72,#9ed2f5)}#list td.c.none{font-weight:400;color:light-dark(#6a5714,#c9b97c)}
 #list th.c{background:var(--sun);color:#10231c;font-size:16px;font-weight:600}#list th.c button:hover{background:#10231c1a}
-#list th:nth-child(14),#list td:nth-child(14){border-left:3px solid light-dark(#0b3b2e,#ffc83d)}
+#list .c1{border-left:3px solid light-dark(#0b3b2e,#ffc83d)}
+#list th.d{min-width:128px;background:light-dark(#176049,#1d7257)}#list td.d,#list tbody tr:hover td.d{background:light-dark(#e3f2e9,#163a2c);font-size:16px;font-weight:600}#list td.d small{font-size:13px;font-weight:400;color:var(--soft)}#list td.d.none{font-weight:400}
 #list td.g{color:var(--soft)}
 .tag{display:inline-block;font-size:13px;font-weight:500;padding:0 8px;border-radius:10px;background:var(--sun);color:#10231c;margin-left:6px;white-space:nowrap}
 .tools input{flex:1 1 200px}.tools select{flex:0 1 auto;max-width:100%}
