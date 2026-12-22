@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>วิเคราะห์ COGS</title>
-<meta name="claude:search" content="COGS analyzer for a restaurant stock report, in Thai. Drop a myInventory Excel file and it works out food cost, paper cost, waste and variance against targets, ranks the top 10, 20, 30 or all items missing from or in excess of recipe usage, and flags data to check. Deep green opening with the cost share drawn on a dinner plate, five target bars under it, a yellow band for checks and white tables. The empty page shows a plate of chicken wings. Also called food cost calculator, variance report, inventory dashboard.">
+<meta name="claude:search" content="COGS analyzer for a restaurant stock report, in Thai. Drop a myInventory Excel file and it works out food cost, paper cost, waste and variance against targets, ranks the top 10, 20, 30 or all items missing from or in excess of recipe usage, and flags data to check. Deep green opening with the cost share drawn on a dinner plate, five target bars under it, a yellow band for checks and white tables. The empty page shows a plate of chicken wings. A second tab estimates food cost before the report is final, from a stock count file and typed receipts. Also called food cost calculator, variance report, inventory dashboard.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="อัปโหลดรายงานสต็อกจาก myInventory แล้วดู Food, Paper, COG, Waste และ Variance เทียบเป้าได้ทันที">
 <meta name="theme-color" content="#0b3b2e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500&display=swap">
-<link rel="stylesheet" href="style.css?v=fe83b7e0">
+<link rel="stylesheet" href="style.css?v=f626bef0">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -53,16 +53,17 @@
     <label class="btn main" for="file" id="up">อัปโหลดไฟล์</label>
     <input class="sr" type="file" id="file" multiple accept=".xlsx,.xls,.xlsm,.csv">
   </claude-header>
+  <nav class="tabs wrap" aria-label="แท็บ"><a href="#" id="tab1">ผลจากรายงาน</a><a href="#plan" id="tab2">COG ล่วงหน้า</a></nav>
 
   <p id="notice" class="wrap" role="status" hidden></p>
 
   <section id="empty" class="wrap">
     <div>
-      <h1><span class="nb">วางไฟล์สต็อก</span> <span class="nb">แล้วดู COG ได้ทันที</span></h1>
-      <p class="lead">รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนของหายหรือของเกิน จากรายงานไฟล์เดียว</p>
+      <h1 id="eHead"><span class="nb">วางไฟล์สต็อก</span> <span class="nb">แล้วดู COG ได้ทันที</span></h1>
+      <p class="lead" id="eLead">รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนของหายหรือของเกิน จากรายงานไฟล์เดียว</p>
       <label class="drop" for="file">
-        <b>เลือกไฟล์ หรือลากมาวางที่นี่</b>
-        <span>All Items Status by Cost Center จาก myInventory (.xlsx, .xls, .csv) เลือกหลายไฟล์พร้อมกันได้</span>
+        <b id="eDrop">เลือกไฟล์ หรือลากมาวางที่นี่</b>
+        <span id="eNote">All Items Status by Cost Center จาก myInventory (.xlsx, .xls, .csv) เลือกหลายไฟล์พร้อมกันได้</span>
       </label>
       <p id="loading">กำลังโหลดรอบที่บันทึกไว้…</p>
       <p class="keep" hidden>ไฟล์และยอดขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น คนอื่นที่เปิดลิงค์เดียวกันไม่เห็น</p>
@@ -93,18 +94,39 @@
           <p id="saved" role="status"></p>
         </form>
       </div>
-      <svg id="plate" viewBox="-262 -240 524 490" role="img" aria-label="">
+      <svg id="plate" class="plate" viewBox="-262 -240 524 490" role="img" aria-label="">
         <g transform="translate(-196 -150)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(-40) scale(0.8)"/></g><use href="#fry" transform="rotate(-40) scale(0.8)"/></g><g transform="translate(-170 -176)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(-20) scale(0.8)"/></g><use href="#fry" transform="rotate(-20) scale(0.8)"/></g><g transform="translate(-214 -118)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(-62) scale(0.8)"/></g><use href="#fry" transform="rotate(-62) scale(0.8)"/></g>
         <circle cx="14" cy="22" r="212" fill="#000" opacity=".26"/><circle r="212" fill="url(#pl)"/><circle r="170" fill="none" stroke="#dfe6dc" stroke-width="42"/>
-        <circle id="aFood" r="170" pathLength="100" class="arc" stroke="#ffc83d"/><circle id="aPaper" r="170" pathLength="100" class="arc" stroke="#c07d42"/>
+        <circle r="170" pathLength="100" class="arc aFood" stroke="#ffc83d"/><circle r="170" pathLength="100" class="arc aPaper" stroke="#c07d42"/>
         <circle r="148" fill="#fff" stroke="#d3dcd1" stroke-width="2"/>
-        <g id="tick"><path stroke="#10231c" stroke-width="5" stroke-linecap="round" d="M0-142v-56"/></g><text id="tickT"></text>
-        <text y="-50" class="pl1">ต้นทุนต่อยอดขาย</text><text y="26" id="plPct"></text>
-        <g id="plSplit"><circle cx="-106" cy="59" r="7" fill="#ffc83d"/><text x="-93" y="65" id="plF"></text><circle cx="17" cy="59" r="7" fill="#c07d42"/><text x="30" y="65" id="plP"></text></g>
+        <g class="tick"><path stroke="#10231c" stroke-width="5" stroke-linecap="round" d="M0-142v-56"/></g><text class="tickT"></text>
+        <text y="-50" class="pl1">ต้นทุนต่อยอดขาย</text><text y="26" class="plPct"></text>
+        <g class="plSplit"><circle cx="-106" cy="59" r="7" fill="#ffc83d"/><text x="-93" y="65" class="plF"></text><circle cx="17" cy="59" r="7" fill="#c07d42"/><text x="30" y="65" class="plP"></text></g>
         <use href="#dip" transform="translate(-196 168) scale(.92)"/><g transform="translate(-84 216)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#drum" transform="rotate(72) scale(0.62)"/></g><use href="#drum" transform="rotate(72) scale(0.62)"/></g>
       </svg>
     </div>
     <div class="strip"><div class="lines wrap" id="lines"></div></div>
+  </section>
+
+  <section id="ptop" hidden>
+    <div class="heroGrid wrap" id="pGrid">
+      <div class="say">
+        <p class="where" id="pWhere"></p>
+        <div class="seg on-green" id="pMode" role="group" aria-label="ช่วงที่ดู"><button type="button" data-m="total"></button><button type="button" data-m="day"></button></div>
+        <h1 id="pHead"></h1>
+        <p class="lead" id="pLead"></p>
+        <form class="inputs three" id="pInputs">
+          <label for="pDate">วันที่นับ Closing
+            <input id="pDate" type="date"></label>
+          <label for="pSale"><span id="pSaleL">ยอดขาย</span>
+            <input id="pSale" inputmode="decimal" autocomplete="off" placeholder="ใส่ยอดขาย"></label>
+          <label for="pWaste">ของเสีย (Waste)
+            <input id="pWaste" inputmode="decimal" autocomplete="off"></label>
+          <p id="pNote"></p>
+        </form>
+      </div>
+    </div>
+    <div class="strip"><div class="lines wrap" id="pLines"></div></div>
   </section>
 </div>
 
@@ -173,13 +195,46 @@
   </section>
 </main>
 
+<main id="pmain" hidden>
+  <section class="band field" id="pFix">
+    <h2 id="pFixH"></h2>
+    <p id="pFixP"></p>
+    <button type="button" class="btn dark" id="pFill"></button>
+  </section>
+
+  <section class="band">
+    <h2>ใส่ Receive และดูการใช้ราย Item</h2>
+    <p>ใช้จริง = ยกมา + Receive − Closing ถ้าวันนั้นมีของเข้า ใส่จำนวนตามหน่วยของ Item ในช่อง Receive ผลด้านบนจะเปลี่ยนทันที</p>
+    <div class="row tools">
+      <div class="seg" id="pView" role="group" aria-label="เลือกรายการ"><button type="button" data-v="fix"></button><button type="button" data-v="all"></button></div>
+      <input id="pq" type="search" placeholder="ค้นหาชื่อ Item" aria-label="ค้นหาชื่อ Item">
+      <select id="pSort" aria-label="เรียงตาม"><option value="group">เรียงตามกลุ่ม</option><option value="var">ของหาย/ของเกินมากสุดก่อน</option><option value="use">ใช้เงินมากสุดก่อน</option></select>
+    </div>
+    <div class="scroll tall" tabindex="0" aria-label="ตาราง Receive"><table id="plist" class="pin"></table></div>
+  </section>
+
+  <section class="band sum wide">
+    <div>
+      <h2>รายงานล่าสุดเทียบกับที่ประเมิน</h2>
+      <p id="pSumNote"></p>
+    </div>
+    <table id="psum"></table>
+  </section>
+
+  <section class="band tint">
+    <h2>ตัวเลขนี้ประเมินอย่างไร</h2>
+    <ul class="how" id="pHow"></ul>
+    <button type="button" class="btn quiet" id="pDel">เอาไฟล์ Closing ออก</button>
+  </section>
+</main>
+
 <footer class="foot" id="foot" hidden><p class="wrap keep" hidden>ไฟล์และยอดขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ถ้าจะย้ายเครื่อง ให้ดาวน์โหลด Excel แล้วอัปโหลดในเครื่องใหม่</p></footer>
 
 <div id="over" hidden>วางไฟล์เพื่อวิเคราะห์</div>
 
 <script src="vendor/xlsx.full.min.js" defer></script>
-<script src="engine.js?v=b343a13f" defer></script>
+<script src="engine.js?v=e0470696" defer></script>
 <script src="export.js?v=e304b6dc" defer></script>
-<script src="app.js?v=d6644aca" defer></script>
+<script src="app.js?v=dad8cc1e" defer></script>
 </body>
 </html>

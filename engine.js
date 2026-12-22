@@ -206,9 +206,90 @@ const COGS = (() => {
     };
   }
 
+  /* ---------- COG ล่วงหน้า ---------- */
+  // ไฟล์นับสต็อก InventoryDetails: Item หนึ่งตัวมีได้หลายบรรทัด (นับเป็นลัง + นับเป็นชิ้น) ช่อง Count ของบรรทัดสุดท้ายคือยอดรวม
+  function parseCount(rows) {
+    let r = -1, m = null;
+    for (let i = 0; i < Math.min(rows.length, 40) && !m; i++) {
+      const at = n => (rows[i] || []).findIndex(c => norm(c) === n);
+      const x = { no: at('itemno'), item: at('item'), unit: at('unit'), qty: at('countqty'), count: at('count'), value: at('countvalue') };
+      if (x.item >= 0 && x.unit >= 0 && x.count >= 0) { r = i; m = x; }
+    }
+    if (!m) return null;
+    const out = new Map(), side = m.no >= 0 ? Math.min(m.no, m.item) : m.item;
+    let group = '', it = null, line = null;
+    const close = () => { // จบหนึ่ง Item ในหนึ่งจุดเก็บ: บวกเข้ากับจุดเก็บอื่นของ Item เดียวกัน
+      if (it && line) { it.unit = line.unit || it.unit; if (line.count != null) { it.count = (it.count ?? 0) + line.count; it.value += line.value; } }
+      it = line = null;
+    };
+    for (const row of rows.slice(r + 1)) {
+      const name = cleanName(row?.[m.item]), unit = text(row?.[m.unit]);
+      if (!name && !unit) { const g = (row || []).slice(0, side).map(text).filter(Boolean).pop(); if (g) { close(); group = g; } continue; }
+      if (name) {
+        close();
+        it = out.get(name) || { group, item: name, unit, count: null, value: 0 }; out.set(name, it);
+        line = { unit, count: null, value: 0 };
+      }
+      if (!line) continue;
+      if (isNum(row[m.count])) line = { unit, count: num(row[m.count]), value: m.value >= 0 ? num(row[m.value]) : 0 };
+    }
+    close();
+    return out.size ? [...out.values()] : null;
+  }
+
+  const DAY = 864e5, addDays = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
+  /* base = รอบจากรายงาน, plan = {date, sale, waste, count:[...], recv:{ชื่อ Item: จำนวน}}
+     ใช้จริง = ยอดยกมา + Receive − Closing ที่นับได้
+     Theoretical ยังไม่ออก จึงประเมินจากสัดส่วนต่อยอดขายของรอบฐาน (ถ้าไม่มียอดขายใช้จำนวนวันแทน) */
+  function forecast(base, plan, cfg = {}) {
+    const baseDays = base.start && base.end ? Math.round((Date.parse(base.end) - Date.parse(base.start)) / DAY) + 1 : 0;
+    const days = base.end && plan.date ? Math.round((Date.parse(plan.date) - Date.parse(base.end)) / DAY) : 0;
+    if (!(days > 0)) return { error: 'date' };
+    const s0 = base.sale > 0 ? base.sale : 0, s1 = plan.sale > 0 ? plan.sale : 0, bySale = s0 > 0 && s1 > 0;
+    const k = bySale ? s1 / s0 : days / baseDays, recvOf = plan.recv || {};
+    const key = (g, n) => g.toLowerCase() + '|' + n, byKey = new Map(), byName = new Map();
+    for (const c of plan.count) { byKey.set(key(c.group, c.item), c); byName.set(c.item, c); }
+    const used = new Set(), rows = [];
+    const add = (i, c) => {
+      const isNew = !i, typed = recvOf[(i || c).item], counted = c?.count != null;
+      const open = i ? i.close : 0, price = c && c.count > 0 && c.value > 0 ? c.value / c.count : i ? i.price : 0;
+      const theo = i ? i.theo * k : 0, avg = i ? Math.max(0, i.actual) * k : 0;
+      // Item ที่ไม่มีในรายงาน: ถือว่าของที่นับได้คือของที่เพิ่งรับเข้า จนกว่าจะแก้
+      const recv = typed ?? (isNew && counted ? c.count : 0);
+      const actual = counted ? open + recv - c.count : avg, close = counted ? c.count : open + recv - actual;
+      const flag = isNew ? 'new' : !counted ? (avg > 0 ? 'uncounted' : '')
+        : actual < -1e-6 ? 'recv'
+        : typed == null && avg >= 1 && avg * price >= 200 && actual < avg * .3 ? 'low'
+        : actual > avg * 3 && (actual - avg) * price >= 500 ? 'high' : '';
+      rows.push({ group: i ? i.group : c.group, item: (i || c).item, unit: i ? i.unit : c.unit, price, open, recv, close, actual, theo, avg, flag, typed: typed != null, counted,
+        guess: flag === 'recv' || flag === 'low' ? Math.max(0, close - open + avg) : null, base: i });
+    };
+    for (const i of base.items) {
+      const c = byKey.get(key(i.group, i.item)) || byName.get(i.item);
+      if (c) used.add(c);
+      add(i, c);
+    }
+    const matched = used.size;
+    for (const c of plan.count) if (!used.has(c) && c.count != null) add(null, c);
+
+    const start = addDays(base.end, 1), baseWaste = base.waste ?? sum(base.items, i => i.usage * i.price);
+    const waste = plan.waste ?? baseWaste * k;
+    const dayRec = { center: base.center, start, end: plan.date, sale: s1 || null, waste,
+      items: rows.map(r => ({ group: r.group, item: r.item, unit: r.unit, price: r.price, open: r.open, recv: r.recv, trans: 0, prod: 0, actual: r.actual, theo: r.theo, usage: 0, close: r.close, vari: r.actual - r.theo })) };
+    const sumRec = { center: base.center, start: base.start, end: plan.date, sale: bySale ? s0 + s1 : null, waste: baseWaste + waste,
+      items: rows.map(r => { const b = r.base || { open: 0, recv: 0, trans: 0, prod: 0, actual: 0, theo: 0, usage: 0, vari: 0 };
+        return { group: r.group, item: r.item, unit: r.unit, price: r.price, open: b.open, recv: b.recv + r.recv, trans: b.trans, prod: b.prod, actual: b.actual + r.actual, theo: b.theo + r.theo, usage: b.usage, close: r.close, vari: b.vari + r.actual - r.theo }; }) };
+    const day = analyze(dayRec, cfg), total = analyze(sumRec, cfg);
+    rows.forEach((r, n) => { r.useB = day.items[n].useB; r.varB = day.items[n].varB; r.noRecipe = r.base ? r.base.theo === 0 && r.base.actual !== 0 : true; });
+    // ถ้ายังไม่ใส่ Receive ต้นทุนจะต่ำกว่าจริง: ส่วนที่ขาดประเมินจากอัตราการใช้ของรอบฐาน
+    const missing = rows.filter(r => r.flag === 'recv');
+    return { rows, day, total, now: analyze(base, cfg), start, days, bySale, matched, wasteGuess: plan.waste == null,
+      missing, missingB: sum(missing, r => (r.avg - r.actual) * r.price), dayRec, sumRec };
+  }
+
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, analyze, rule, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, forecast, addDays, analyze, rule, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;

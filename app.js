@@ -97,9 +97,11 @@ async function readFiles(files) {
       const sheets = wb.SheetNames.map(name => ({ name, rows: XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null }) }));
       const p = COGS.parseBook(sheets, f.name);
       got.push(...p.records);
-      if (!p.records.length) {
+      const c = p.records.length ? null : sheets.map(x => COGS.parseCount(x.rows)).find(Boolean);
+      if (c) pending = { count: c, file: f.name };
+      else if (!p.records.length) {
         const m = p.errors.find(e => e.missing);
-        bad.push(m ? `${f.name}: ขาดคอลัมน์ ${m.missing.join(', ')}` : `${f.name}: ไม่พบหัวตาราง "Item Group Name" ใช้ไฟล์ All Items Status by Cost Center`);
+        bad.push(m ? `${f.name}: ขาดคอลัมน์ ${m.missing.join(', ')}` : `${f.name}: ไม่พบหัวตาราง "Item Group Name" ใช้ไฟล์ All Items Status by Cost Center หรือไฟล์นับสต็อก InventoryDetails`);
       }
     } catch { bad.push(`${f.name}: เปิดไฟล์ไม่ได้ ไฟล์อาจเสียหรือไม่ใช่ Excel`); }
   }
@@ -109,23 +111,39 @@ async function readFiles(files) {
     recs.set(r.id, r); store.saveRec(r.id);
   }
   if (got.length) cur = [...got].sort(byDate)[0].id;
+  const cnt = pending;
   const ok = got.length === 1 ? `อ่านแล้ว ${got[0].items.length} รายการ · ${span(got[0])}` : got.length ? `อ่านแล้ว ${got.length} รอบ เลือกดูได้จากช่องด้านบน` : '';
-  notice([ok, ...bad].filter(Boolean).join('\n'), bad.length > 0);
+  if (cnt) {
+    attach();
+    if (!rec()) bad.push(`ได้ไฟล์ Closing ${cnt.count.length} รายการแล้ว วางรายงาน All Items Status รอบล่าสุดเพิ่มเพื่อใช้เป็นฐาน`);
+    else {
+      const names = new Set(rec().items.map(i => i.item)), hit = cnt.count.filter(c => names.has(c.item)).length;
+      if (hit < cnt.count.length / 2) bad.push(`ไฟล์ Closing มีชื่อ Item ตรงกับรอบ ${span(rec())} แค่ ${hit} จาก ${cnt.count.length} รายการ อาจเป็นไฟล์ของสาขาอื่น`);
+    }
+    if (location.hash !== '#plan') location.hash = '#plan';
+  }
+  const okC = cnt && rec() ? `อ่านยอดนับแล้ว ${cnt.count.length} รายการ · นับ ${span({ start: plans[cur].date, end: plans[cur].date })} ถ้าเป็นวันอื่น แก้วันที่ได้ด้านล่าง` : '';
+  notice([ok, okC, ...bad].filter(Boolean).join('\n'), bad.length > 0);
   render();
-  if (got.length === 1 && !rec().sale) $('sale').focus({ preventScroll: true });
+  if (cnt && rec()) { if (!plans[cur].sale) $('pSale').focus({ preventScroll: true }); }
+  else if (got.length === 1 && !rec().sale && !$('top').hidden) $('sale').focus({ preventScroll: true });
 }
 
 /* ---------- แสดงผล ---------- */
 function render() {
   if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
-  const r = rec(), on = !!r;
-  $('empty').hidden = on; $('top').hidden = $('main').hidden = $('pickBox').hidden = $('foot').hidden = !on;
-  document.body.classList.toggle('blank', !on);
+  attach();
+  const r = rec(), on = !!r, plan = location.hash === '#plan', p = plan && on ? plans[cur] : null, show = plan ? !!p : on;
+  $('empty').hidden = show; $('foot').hidden = !show; $('pickBox').hidden = !on;
+  $('top').hidden = $('main').hidden = plan || !on; $('ptop').hidden = $('pmain').hidden = !p;
+  document.body.classList.toggle('blank', !show); emptyText(plan, r);
+  [['tab1', !plan], ['tab2', plan]].forEach(([id, x]) => x ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'));
   document.querySelectorAll('.keep').forEach(e => e.hidden = !store.local);
   if (!on) { A = null; if (store.ready || store.local) $('loading').textContent = ''; return; }
   A = analyze(r);
   const all = [...recs.values()].sort(byDate), many = new Set(all.map(x => x.center)).size > 1;
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
+  if (plan) { $('loading').textContent = ''; if (p) planPage(r, p); return; }
   hero(r); summary(r); tops(); checks(); groups(); filters(); list(); compare(all.filter(x => x.center === r.center));
 }
 
@@ -139,15 +157,7 @@ function hero(r) {
     A.noRecipeB > 0 && v.baht > 0 && A.noRecipeB / v.baht > .25
       ? `Variance ${b0(v.baht)} บาท มาจาก Item ที่ไม่ตัดสต็อก ${b0(A.noRecipeB)} บาท${A.sale ? ` ถ้าไม่นับส่วนนี้ Variance เหลือ ${pc(A.recipeVarB / A.sale * 100)}` : ''}` : '',
   ].filter(Boolean).join(' · ');
-  plate();
-  // แต่ละแถบมีสเกลของตัวเอง ขีดคือเป้า จึงไม่มีแถบไหนล้นหรือถูกตัด
-  $('lines').innerHTML = A.lines.map(l => {
-    const max = Math.max(l.target, l.pct || 0) * 1.15 || 1, w = l.pct == null ? 0 : Math.max(0, l.pct) / max * 100;
-    const gap = l.pct == null ? '' : l.over ? `เกิน ${b0(l.gapBaht)} บาท` : `เหลือ ${b0(-l.gapBaht)} บาท`;
-    return `<div class="ln ${l.key}"><h3>${SUB[l.key][0]} <small>${SUB[l.key][1]}</small></h3><b class="pc">${pc(l.pct)}</b><span class="bt">${b2(l.baht)} บาท</span>
-      <span class="track${l.over ? ' over' : ''}" role="img" aria-label="${l.ratio == null ? 'ยังไม่มียอดขาย' : `${N2.format(l.ratio)} เท่าของเป้า`}"><i style="width:${w}%"></i><u style="left:${l.target / max * 100}%"></u></span>
-      <span class="gap ${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>เป้า ${l.target}%</span><span>${gap}</span></span></div>`;
-  }).join('');
+  plate($('plate'), A.line); $('lines').innerHTML = linesHTML(A.lines);
   const put = (el, v) => { if (document.activeElement !== el) el.value = v == null ? '' : N2.format(v); };
   put($('sale'), r.sale); put($('waste'), r.waste ?? A.wasteAuto);
   $('sale').classList.toggle('need', !A.sale);
@@ -158,18 +168,27 @@ function hero(r) {
 }
 
 // จาน = ยอดขาย 100% ส่วนที่ระบายสีคือต้นทุน ขีดคือเป้า COG
-function plate() {
-  const { food: f, paper: p, total: t } = A.line, cut = v => Math.min(100, Math.max(0, v || 0));
-  const a = cut(f.pct), b = cut(a + cut(p.pct)) - a, set = (id, from, len) => { $(id).style.strokeDasharray = `${len} ${100 - len}`; $(id).style.strokeDashoffset = -from; $(id).style.opacity = len ? 1 : 0; };
+function plate(svg, { food: f, paper: p, total: t }) {
+  const q = c => svg.querySelector('.' + c), cut = v => Math.min(100, Math.max(0, v || 0));
+  const a = cut(f.pct), b = cut(a + cut(p.pct)) - a, set = (c, from, len) => { const s = q(c).style; s.strokeDasharray = `${len} ${100 - len}`; s.strokeDashoffset = -from; s.opacity = len ? 1 : 0; };
   set('aFood', 0, a); set('aPaper', a, b);
   const g = cut(t.target) * 3.6, low = g > 90 && g < 270, off = g + (low ? -15 : 15);
-  $('tick').setAttribute('transform', `rotate(${g})`);
-  $('tickT').setAttribute('transform', `rotate(${off}) translate(0 -202)${low ? ' rotate(180)' : ''} translate(0 6)`);
-  $('tickT').textContent = `เป้า ${t.target}%`;
-  $('plPct').textContent = t.pct == null ? '–' : pc(t.pct); $('plPct').setAttribute('class', t.pct == null ? '' : t.over ? 'over' : 'ok');
-  $('plSplit').style.display = t.pct == null ? 'none' : ''; $('plF').textContent = 'Food ' + N0.format(f.pct || 0) + '%'; $('plP').textContent = 'Paper ' + N0.format(p.pct || 0) + '%';
-  $('plate').setAttribute('aria-label', t.pct == null ? 'ยังไม่มียอดขาย จึงยังไม่มีสัดส่วนต้นทุน' : `ต้นทุน ${pc(t.pct)} ของยอดขาย เป้า ${t.target}%`);
+  q('tick').setAttribute('transform', `rotate(${g})`);
+  q('tickT').setAttribute('transform', `rotate(${off}) translate(0 -202)${low ? ' rotate(180)' : ''} translate(0 6)`);
+  q('tickT').textContent = `เป้า ${t.target}%`;
+  q('plPct').textContent = t.pct == null ? '–' : pc(t.pct); q('plPct').setAttribute('class', 'plPct' + (t.pct == null ? '' : t.over ? ' over' : ' ok'));
+  q('plSplit').style.display = t.pct == null ? 'none' : ''; q('plF').textContent = 'Food ' + sign(N0.format(f.pct || 0)) + '%'; q('plP').textContent = 'Paper ' + sign(N0.format(p.pct || 0)) + '%';
+  svg.setAttribute('aria-label', t.pct == null ? 'ยังไม่มียอดขาย จึงยังไม่มีสัดส่วนต้นทุน' : `ต้นทุน ${pc(t.pct)} ของยอดขาย เป้า ${t.target}%`);
 }
+
+// แต่ละแถบมีสเกลของตัวเอง ขีดคือเป้า จึงไม่มีแถบไหนล้นหรือถูกตัด
+const linesHTML = lines => lines.map(l => {
+  const max = Math.max(l.target, l.pct || 0) * 1.15 || 1, w = l.pct == null ? 0 : Math.max(0, l.pct) / max * 100;
+  const gap = l.pct == null ? '' : l.over ? `เกิน ${b0(l.gapBaht)} บาท` : `เหลือ ${b0(-l.gapBaht)} บาท`;
+  return `<div class="ln ${l.key}"><h3>${SUB[l.key][0]} <small>${SUB[l.key][1]}</small></h3><b class="pc">${pc(l.pct)}</b><span class="bt">${b2(l.baht)} บาท</span>
+    <span class="track${l.over ? ' over' : ''}" role="img" aria-label="${l.ratio == null ? 'ยังไม่มียอดขาย' : `${N2.format(l.ratio)} เท่าของเป้า`}"><i style="width:${w}%"></i><u style="left:${l.target / max * 100}%"></u></span>
+    <span class="gap ${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>เป้า ${l.target}%</span><span>${gap}</span></span></div>`;
+}).join('');
 
 // ตารางหน้าตาเดียวกับช่องสรุปใน Google Sheet ชื่อแถวตรงกับไฟล์ Excel ที่ดาวน์โหลด
 const ROW = { food: 'Cog (Food)', paper: 'Paper', total: 'Cog', waste: 'Waste', variance: 'Variance' };
@@ -265,6 +284,133 @@ function compare(all) {
   $('xlsxAll').hidden = !downloads || all.length < 2;
 }
 
+// ปุ่มลบ: ต้องกดสองครั้งภายใน 4 วินาที
+function again(b, ask, act) {
+  const o = b.dataset.o ??= b.textContent; clearTimeout(b._s);
+  if (b.dataset.sure) { delete b.dataset.sure; b.textContent = o; return act(); }
+  b.dataset.sure = 1; b.textContent = ask; b._s = setTimeout(() => { delete b.dataset.sure; b.textContent = o; }, 4000);
+}
+
+/* ---------- แท็บ COG ล่วงหน้า ---------- */
+// plans[id ของรอบฐาน] = {date, sale, waste, count, recv, guess, file} เก็บในเบราว์เซอร์
+let plans = {}, pending = null, F = null, pMode = 'total', pView = 'all', pRows = [];
+try { plans = JSON.parse(localStorage.getItem('cogs-web:plan') || '{}') || {}; } catch {}
+const savePlans = () => { try { localStorage.setItem('cogs-web:plan', JSON.stringify(plans)); } catch {} };
+const one = d => span({ start: d, end: d }), short = d => one(d).replace(/ \d{4}$/, '');
+function attach() {
+  const r = rec(); if (!pending || !r || !r.end) return;
+  const old = plans[cur];
+  plans[cur] = { date: old?.date ?? COGS.addDays(r.end, 1), sale: old?.sale ?? null, waste: old?.waste ?? null, recv: old?.recv ?? {}, guess: old?.guess ?? {}, ...pending };
+  pending = null; savePlans(); pView = '';
+}
+function emptyText(plan, r) {
+  const nb = a => a.map(x => `<span class="nb">${esc(x)}</span>`).join(' ');
+  $('eHead').innerHTML = nb(!plan ? ['วางไฟล์สต็อก', 'แล้วดู COG ได้ทันที'] : r ? ['วางไฟล์ Closing', 'แล้วดู COG ล่วงหน้า'] : ['ดู COG ล่วงหน้า', 'ก่อนรายงานออก']);
+  $('eLead').textContent = !plan ? 'รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนของหายหรือของเกิน จากรายงานไฟล์เดียว'
+    : r ? `ใช้รอบ ${span(r)} เป็นฐาน แล้วประเมิน Theoretical ให้เอง ไม่ต้องรอระบบ` : 'วางรายงาน All Items Status รอบล่าสุดเป็นฐานก่อน แล้วตามด้วยไฟล์ Closing วางพร้อมกันสองไฟล์ก็ได้';
+  $('eDrop').textContent = plan && r ? 'เลือกไฟล์ Closing หรือลากมาวางที่นี่' : 'เลือกไฟล์ หรือลากมาวางที่นี่';
+  $('eNote').textContent = plan && r ? 'InventoryDetails จาก myInventory (.xls, .xlsx, .csv) ที่นับหลังวันสุดท้ายของรอบฐาน' : 'All Items Status by Cost Center จาก myInventory (.xlsx, .xls, .csv) เลือกหลายไฟล์พร้อมกันได้';
+}
+const TAG = { recv: 'นับได้มากกว่ายอดยกมา', low: 'ใช้น้อยผิดปกติ อาจมีของเข้า', high: 'ใช้มากผิดปกติ ควรนับซ้ำ', uncounted: 'ยังไม่ได้นับ ใช้ค่าเฉลี่ย', new: 'Item ใหม่ ไม่มียอดยกมา' };
+const near = v => v >= 20 ? Math.round(v) : Math.round(v * 100) / 100;
+
+function planPage(r, p) {
+  F = COGS.forecast(r, p, cfg);
+  if (F.error) { p.date = COGS.addDays(r.end, 1); F = COGS.forecast(r, p, cfg); }
+  if (!pView) pView = F.rows.some(x => x.flag) ? 'fix' : 'all';
+  planTop(r, p); planPick(); planTable(p);
+}
+function planTop(r, p) {
+  const S = F[pMode], t = S.line.total, last = F.now.line.total, d = short(p.date), days = F.days > 1 ? span({ start: F.start, end: p.date }) : one(p.date), dayS = F.days > 1 ? days.replace(/ \d{4}$/, '') : d;
+  $('pWhere').textContent = `${r.center} · ฐาน ${span(r)} · นับ ${one(p.date)}`;
+  const [m1, m2] = $('pMode').children; m1.textContent = `สะสม ${span({ start: r.start, end: p.date })}`; m2.textContent = `เฉพาะ ${days}`;
+  for (const b of [m1, m2]) b.setAttribute('aria-pressed', b.dataset.m === pMode);
+  $('pHead').innerHTML = (t.pct == null ? [`ใช้ของไป ${b0(F.day.line.total.baht)} บาท`, r.sale ? 'ใส่ยอดขายเพื่อดูเป็น %' : 'รอบฐานยังไม่มียอดขาย']
+    : [`${pMode === 'day' ? 'COG ' + dayS : 'COG สะสม'} ${pc(t.pct)}`, t.over ? `เกินเป้า ${N2.format(t.pct - t.target)} จุด` : `อยู่ในเป้า ${t.target}%`]).map(x => `<span class="nb">${esc(x)}</span>`).join(' ');
+  $('pLead').textContent = F.missing.length ? `ตัวเลขนี้ยังต่ำกว่าจริงราว ${b0(F.missingB)} บาท เพราะมี ${F.missing.length} รายการที่นับได้มากกว่ายอดยกมา ใส่ Receive ก่อน`
+    : t.pct == null ? '' : pMode === 'day' ? `ใช้ของไป ${b0(t.baht)} บาท จากยอดขาย ${b0(S.sale)} บาท ยอดวันเดียวแกว่งได้มาก ดูคู่กับยอดสะสม`
+    : `รายงานล่าสุดอยู่ที่ ${pc(last.pct)} ${Math.abs(t.pct - last.pct) < .005 ? 'เท่าเดิม' : t.pct > last.pct ? `เพิ่มขึ้น ${N2.format(t.pct - last.pct)} จุด` : `ลดลง ${N2.format(last.pct - t.pct)} จุด`}`;
+  if (!$('pPlate')) { const c = $('plate').cloneNode(true); c.id = 'pPlate'; $('pGrid').append(c); }
+  plate($('pPlate'), S.line); $('pLines').innerHTML = linesHTML(S.lines);
+  const put = (el, v) => { if (document.activeElement !== el) el.value = v; };
+  $('pDate').min = COGS.addDays(r.end, 1); put($('pDate'), p.date);
+  put($('pSale'), p.sale == null ? '' : N2.format(p.sale)); put($('pWaste'), N2.format(F.dayRec.waste));
+  $('pSaleL').textContent = `ยอดขาย ${dayS}`; $('pSale').classList.toggle('need', !p.sale);
+  $('pNote').textContent = (F.wasteGuess ? 'Waste ประเมินจากสัดส่วนของรอบฐาน พิมพ์ทับได้ถ้ามียอดจริง' : 'Waste ใช้ยอดที่พิมพ์ ลบออกเพื่อกลับไปใช้ค่าประเมิน') + ' · บันทึกไว้ในเบราว์เซอร์นี้';
+
+  $('pFix').hidden = !F.missing.length;
+  $('pFixH').textContent = `${F.missing.length} รายการต้องใส่ Receive หรือนับซ้ำ`;
+  $('pFixP').textContent = 'ยอดนับมากกว่ายอดยกมา แปลว่ามีของเข้าหรือโอนเข้าที่ยังไม่ได้ใส่ หรือนับคลาด ถ้ายังไม่รู้จำนวนจริง ให้เว็บใส่ค่าประมาณจากอัตราการใช้ปกติไปก่อน แล้วค่อยแก้เป็นตัวเลขจากใบส่งของ';
+  $('pFill').textContent = `ใส่ค่าประมาณให้ ${F.missing.length} รายการ`;
+
+  const cell = l => `<td>${l.pct == null ? '–' : pc(l.pct)}<small>${b0(l.baht)}</small></td>`;
+  $('pSumNote').textContent = `ตัวเลขใหญ่คือ % ของยอดขาย ตัวเล็กคือบาท ช่องที่ประเมินจะเปลี่ยนตาม Receive ยอดขาย และ Waste ที่ใส่`;
+  $('psum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th><th scope="col">รายงาน<small>${esc(span(r).replace(/ \d{4}$/, ''))}</small></th><th scope="col">ประเมิน<small>${esc(dayS)}</small></th><th scope="col">สะสม<small>${esc(span({ start: r.start, end: p.date }).replace(/ \d{4}$/, ''))}</small></th><th scope="col">Target</th></tr></thead><tbody>${F.now.lines.map((l, i) =>
+    `<tr><th scope="row">${ROW[l.key]}</th>${cell(l)}${cell(F.day.lines[i])}${cell(F.total.lines[i])}<td>${l.target}%</td></tr>`).join('')}</tbody>`;
+  $('pHow').innerHTML = ['COG คิดจากของที่ใช้จริงทั้งหมด (ยกมา + Receive − Closing) × ราคา จึงไม่ต้องรอ Theoretical',
+    F.bySale ? 'Theoretical ประเมินรายตัว = Theoretical ของรอบฐาน ÷ ยอดขายรอบฐาน × ยอดขายที่ใส่ มีผลเฉพาะ Variance และของหาย/ของเกิน' : `Theoretical ตอนนี้ประเมินตามจำนวนวัน (${F.days} วัน) ซึ่งหยาบกว่า ใส่ยอดขายแล้วจะเปลี่ยนไปประเมินตามยอดขายให้`,
+    'สัดส่วนเมนูที่ขายต่างจากรอบฐานมาก เช่น วันโปรโมชัน จะทำให้ Theoretical ที่ประเมินคลาดมากขึ้น',
+    `Item ที่ไม่มีในไฟล์ Closing และไม่มีการใช้ในรอบฐาน ถือว่าไม่ได้ใช้`,
+    'เมื่อรายงานจริงออก ให้อัปโหลดรายงานใหม่ แล้วดูผลในแท็บ ผลจากรายงาน'].map(x => `<li>${esc(x)}</li>`).join('');
+  const n = F.rows.filter(x => x.flag).length, [v1, v2] = $('pView').children;
+  v1.textContent = `ควรดูก่อน ${n}`; v2.textContent = `ทั้งหมด ${F.rows.filter(listed).length}`;
+  for (const b of [v1, v2]) b.setAttribute('aria-pressed', b.dataset.v === pView);
+}
+const listed = x => x.counted || x.avg > 0 || x.typed;
+// เลือกแถวที่แสดงตอนกดตัวกรองเท่านั้น แถวจะได้ไม่หายหรือสลับที่ระหว่างพิมพ์
+function planPick() {
+  const q = $('pq').value.trim().toLowerCase(), by = $('pSort').value;
+  pRows = F.rows.map((x, i) => i).filter(i => { const x = F.rows[i]; return listed(x) && (q ? x.item.toLowerCase().includes(q) : pView === 'all' || x.flag); });
+  if (by !== 'group') pRows.sort((a, b) => by === 'var' ? Math.abs(F.rows[b].varB) - Math.abs(F.rows[a].varB) : F.rows[b].useB - F.rows[a].useB);
+}
+const tagOf = (x, p) => p.guess[x.item] ? 'Receive เป็นค่าประมาณ' : TAG[x.flag] || '';
+const cells = x => [qty(x.open), qty(x.close), qty(x.actual), qty(x.theo), b0(x.varB), b0(x.useB)];
+const tone = x => x.varB >= 1 ? 'c c1 o' : x.varB <= -1 ? 'c c1 u' : 'c c1';
+function planTable(p) {
+  $('plist').innerHTML = `<thead><tr><th class="nm l">Item</th><th class="d">Receive</th><th>ยกมา</th><th>Closing</th><th>ใช้จริง</th><th>ตามสูตร<br>(ประเมิน)</th><th class="c c1">Var. (บาท)</th><th class="c">Use (บาท)</th></tr></thead><tbody>${pRows.map(i => {
+    const x = F.rows[i], c = cells(x), t = tagOf(x, p), v = p.recv[x.item];
+    return `<tr data-i="${i}"><td class="nm l">${esc(x.item)}<span class="tag"${t ? '' : ' hidden'}>${t}</span></td><td class="d"><input id="rv${i}" data-r="${i}" inputmode="decimal" autocomplete="off" aria-label="Receive ${esc(x.item)}" value="${v == null ? '' : esc(qty(v))}" placeholder="${x.guess != null ? '~' + qty(near(x.guess)) : '0'}"> <small>${esc(x.unit.split('(')[0])}</small></td>${c.map((y, n) => `<td class="${n === 4 ? tone(x) : n === 5 ? 'c' : ''}">${y}</td>`).join('')}</tr>`;
+  }).join('') || '<tr><td class="l" colspan="8">ไม่พบรายการ</td></tr>'}</tbody>`;
+}
+// ระหว่างพิมพ์: เปลี่ยนเฉพาะตัวเลขในแถว ไม่สร้างตารางใหม่
+function planRefresh() {
+  const r = rec(), p = plans[cur]; F = COGS.forecast(r, p, cfg); planTop(r, p);
+  document.querySelectorAll('#plist tr[data-i]').forEach(tr => {
+    const x = F.rows[tr.dataset.i], c = cells(x), t = tagOf(x, p), tag = tr.querySelector('.tag');
+    tag.hidden = !t; tag.textContent = t;
+    [...tr.children].slice(2).forEach((td, n) => { td.textContent = c[n]; if (n === 4) td.className = tone(x); });
+    const el = tr.querySelector('input'); if (document.activeElement !== el) el.value = p.recv[x.item] == null ? '' : qty(p.recv[x.item]);
+  });
+  savePlans();
+}
+$('pInputs').addEventListener('submit', e => e.preventDefault());
+$('pInputs').addEventListener('input', e => {
+  const p = plans[cur], raw = e.target.value.trim(), v = COGS.num(raw);
+  if (e.target.id === 'pDate') { if (!raw || raw <= rec().end) return; p.date = raw; }
+  else p[e.target.id === 'pSale' ? 'sale' : 'waste'] = raw === '' || (e.target.id === 'pSale' && !(v > 0)) ? null : v;
+  planRefresh();
+});
+$('pInputs').addEventListener('focusout', () => setTimeout(() => plans[cur] && !$('ptop').hidden && planTop(rec(), plans[cur])));
+for (const id of ['pInputs', 'plist']) $(id).addEventListener('keydown', e => {
+  if (e.key !== 'Enter' || !e.target.matches('input')) return;
+  e.preventDefault(); const next = e.target.closest('tr')?.nextElementSibling?.querySelector('input'); next ? next.focus() : e.target.blur();
+});
+$('plist').addEventListener('input', e => {
+  const x = F.rows[e.target.dataset.r], p = plans[cur], raw = e.target.value.trim(); if (!x) return;
+  if (raw === '') delete p.recv[x.item]; else p.recv[x.item] = COGS.num(raw);
+  delete p.guess[x.item]; planRefresh();
+});
+$('pFill').addEventListener('click', () => {
+  const p = plans[cur]; for (const x of F.missing) { p.recv[x.item] = near((p.recv[x.item] || 0) + x.avg - x.actual); p.guess[x.item] = 1; }
+  planRefresh();
+});
+$('pMode').addEventListener('click', e => { if (e.target.dataset.m) { pMode = e.target.dataset.m; planTop(rec(), plans[cur]); } });
+$('pView').addEventListener('click', e => { if (e.target.dataset.v) { pView = e.target.dataset.v; $('pq').value = ''; planTop(rec(), plans[cur]); planPick(); planTable(plans[cur]); } });
+for (const id of ['pq', 'pSort']) $(id).addEventListener('input', () => { planPick(); planTable(plans[cur]); });
+$('pDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อเอาไฟล์และ Receive ออก', () => { delete plans[cur]; savePlans(); notice(''); render(); scrollTo({ top: 0 }); }));
+addEventListener('hashchange', () => { render(); scrollTo({ top: 0 }); });
+document.querySelector('.tabs').addEventListener('click', () => notice(''));
+
 /* ---------- การกดและพิมพ์ ---------- */
 $('file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; readFiles(f); });
 let depth = 0;
@@ -334,13 +480,9 @@ async function save(b, rs, name) {
 $('xlsx').addEventListener('click', e => { const r = rec(); save(e.currentTarget, [r], `COGS_${r.start ? r.start + '_' + r.end : 'report'}.xlsx`); });
 $('xlsxAll').addEventListener('click', e => save(e.currentTarget, [...recs.values()].filter(r => r.center === rec().center).sort(byDate), 'COGS_ทุกรอบ.xlsx'));
 
-let sure = 0;
-$('del').addEventListener('click', e => {
-  const b = e.currentTarget;
-  if (Date.now() > sure) { sure = Date.now() + 4000; b.textContent = `กดอีกครั้งเพื่อลบ ${span(rec())}`; setTimeout(() => { if (Date.now() >= sure) b.textContent = 'ลบรอบที่เปิดอยู่'; }, 4100); return; }
-  sure = 0; b.textContent = 'ลบรอบที่เปิดอยู่';
-  const id = cur; clearTimeout(timers['periods/' + id]); store.typing.delete('periods/' + id); recs.delete(id); store.saveRec(id); render(); scrollTo({ top: 0 });
-});
+$('del').addEventListener('click', e => again(e.currentTarget, `กดอีกครั้งเพื่อลบ ${span(rec())}`, () => {
+  const id = cur; clearTimeout(timers['periods/' + id]); store.typing.delete('periods/' + id); recs.delete(id); delete plans[id]; savePlans(); store.saveRec(id); render(); scrollTo({ top: 0 });
+}));
 addEventListener('claude:export', e => A && e.detail.setRows('#list', A.items.map(i => Object.fromEntries(COLS.map(([k, t]) => [t, i[k]])))));
 
 const boot = d => {

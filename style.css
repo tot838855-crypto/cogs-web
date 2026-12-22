@@ -45,12 +45,12 @@ p{margin:0 0 14px;max-width:70ch}
 
 .heroGrid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(20px,4vw,64px);align-items:center;padding-block:clamp(16px,2.4vw,32px) clamp(28px,3vw,44px)}
 .where{color:var(--sun);margin-bottom:8px;font-weight:500}
-#plate{overflow:visible;width:100%;max-width:560px;justify-self:end;display:block}
+.plate{overflow:visible;width:100%;max-width:560px;justify-self:end;display:block}
 .arc{fill:none;stroke-width:42;transform:rotate(-90deg)}
-#plate text{fill:#10231c;font-size:18px;font-weight:500}
-#plate .pl1,#plate #plPct,#plate #tickT{text-anchor:middle}
-#plate .pl1{fill:#4a5c53}#plate #tickT{font-size:16px;font-weight:600}
-#plate #plPct{font:500 68px var(--head)}#plate #plPct.over{fill:#bb2f1b}#plate #plPct.ok{fill:#0c6b45}
+.plate text{fill:#10231c;font-size:18px;font-weight:500}
+.plate .pl1,.plate .plPct,.plate .tickT{text-anchor:middle}
+.plate .pl1{fill:#4a5c53}.plate .tickT{font-size:16px;font-weight:600}
+.plate .plPct{font:500 68px var(--head)}.plate .plPct.over{fill:#bb2f1b}.plate .plPct.ok{fill:#0c6b45}
 
 .inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin-top:24px;max-width:560px}
 .inputs label{display:grid;gap:5px;font-weight:500}
@@ -77,11 +77,25 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;l
 .gap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:15px;color:#dbe8e0}
 .gap.over span+span{color:#ffab96;font-weight:600}.gap.ok span+span{color:#a5e3bd;font-weight:600}
 
+/* ---------- แท็บ ---------- */
+.tabs{display:flex;gap:6px;background:var(--deep)}
+.tabs a{color:#dbe8e0;text-decoration:none;font:500 17px/1.3 var(--head);padding:14px 18px 11px;border-bottom:4px solid transparent}
+.tabs a:first-child{margin-left:-18px}.tabs a:hover{color:#fff}.tabs a[aria-current]{color:#fff;border-color:var(--sun)}
+.on-green{display:inline-flex;max-width:100%;background:#ffffff1f!important;margin:4px 0 16px}.on-green button{color:#fff!important}.on-green [aria-pressed=true]{background:#fff!important;color:#10231c!important}
+.inputs.three{grid-template-columns:repeat(3,minmax(0,1fr));max-width:640px;align-items:end}.inputs input[type=date]{font-size:16px;text-align:left;color-scheme:light}
+.dark{background:#10231c;border-color:#10231c;color:#fff}.field .dark:hover{border-color:#10231c;background:#1c3a2f}
+table#plist th{padding:12px 10px;vertical-align:middle;line-height:1.25}table#plist th.nm{padding-left:16px}#plist td.d{padding-block:6px}#plist .nm .tag{display:table;margin:3px 0 0;white-space:normal}
+#plist td.d input{width:96px;min-height:40px;padding:4px 10px;text-align:right;font-weight:600;border-radius:8px}#plist td.d small{display:inline-block;width:2.6em;text-align:left}
+#plist input::placeholder{color:var(--soft);opacity:1;font-weight:400}
+.how{margin:0 0 22px;padding-left:1.2em;max-width:80ch}.how li{margin-bottom:6px}.tint{background:light-dark(#f1f6f2,#111d18)}
+
 /* ---------- ตารางสรุป ---------- */
-.sum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,640px);gap:20px clamp(24px,4vw,56px);align-items:center}.sum+.band{padding-top:0}
+.sum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,640px);gap:20px clamp(24px,4vw,56px);align-items:center}.sum+.band:not(.tint){padding-top:0}
 .sum p{margin:0;color:var(--soft)}.sum .sale{margin-top:14px;color:var(--ink);font-size:18px}.sale b{display:block;font:500 clamp(28px,3vw,40px)/1.25 var(--head)}
-#sum{border-collapse:collapse;font-size:18px}#sum th,#sum td{border:1px solid light-dark(#10231c,#4a5f55);padding:10px 14px;color:var(--ink)}
-#sum th{background:var(--green);color:#fff;font-size:17px;font-weight:600;vertical-align:middle}#sum tbody th{text-align:left}#sum td{background:var(--card);font-weight:500}
+:is(#sum,#psum){border-collapse:collapse;font-size:18px}:is(#sum,#psum) th,:is(#sum,#psum) td{border:1px solid light-dark(#10231c,#4a5f55);padding:10px 14px;color:var(--ink)}
+:is(#sum,#psum) th{background:var(--green);color:#fff;font-size:17px;font-weight:600;vertical-align:middle}:is(#sum,#psum) tbody th{text-align:left}:is(#sum,#psum) td{background:var(--card);font-weight:500}
+
+#psum small{display:block;font-size:14px;font-weight:400;color:var(--soft)}#psum th small{color:#cfe0d6}#psum td{font-weight:600}.wide{grid-template-columns:minmax(0,1fr) minmax(0,760px)}
 
 /* ---------- ใช้เกิน / ต่ำกว่าสูตร ---------- */
 .seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:light-dark(#edf2ee,#1b2a24)}
@@ -128,19 +142,19 @@ table select{padding:4px 8px;border-radius:8px}
 #compare tr.on td{font-weight:600;background:light-dark(#e6f1ea,#17392d)}#compare tr.on td:first-child{border-radius:10px 0 0 10px}#compare tr.on td:last-child{border-radius:0 10px 10px 0}
 #compare button{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:0;min-height:32px;text-decoration:underline;text-underline-offset:4px;cursor:pointer;text-align:left}
 .mini{display:block;position:relative;height:8px;width:110px;margin:4px 0 2px auto;border-radius:4px;background:light-dark(#d3ded7,#33463d)}.mini i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:light-dark(#0c6b45,#5fbf8b)}.o .mini i{background:light-dark(#e2553c,#ff8264)}.mini u{position:absolute;left:62.5%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
-#list{font-size:15px}
-#list th{position:sticky;top:0;background:var(--green);color:#fff;z-index:2;padding:0}
-#list th button{font:inherit;color:inherit;background:none;border:0;width:100%;min-height:48px;padding:8px 10px;text-align:inherit;cursor:pointer;white-space:normal;line-height:1.25}#list th button:hover{background:#ffffff1f}
-#list .nm{white-space:normal;overflow-wrap:break-word;min-width:200px;max-width:290px;padding-left:16px}#list th.nm{padding:0}#list th.nm button{padding-left:16px}
-#list.pin .nm{position:sticky;left:0;background:var(--bg);z-index:1;box-shadow:1px 0 var(--rule)}#list.pin th.nm{background:var(--green);z-index:3}
-#list tbody tr:hover td{background:light-dark(#f0f5f1,#16241e)}#list tr:last-child td{border-bottom:0}
+:is(#list,#plist){font-size:15px}
+:is(#list,#plist) th{position:sticky;top:0;background:var(--green);color:#fff;z-index:2;padding:0}
+:is(#list,#plist) th button{font:inherit;color:inherit;background:none;border:0;width:100%;min-height:48px;padding:8px 10px;text-align:inherit;cursor:pointer;white-space:normal;line-height:1.25}:is(#list,#plist) th button:hover{background:#ffffff1f}
+:is(#list,#plist) .nm{white-space:normal;overflow-wrap:break-word;min-width:200px;max-width:290px;padding-left:16px}:is(#list,#plist) th.nm{padding:0}:is(#list,#plist) th.nm button{padding-left:16px}
+:is(#list,#plist).pin .nm{position:sticky;left:0;background:var(--bg);z-index:1;box-shadow:1px 0 var(--rule)}:is(#list,#plist).pin th.nm{background:var(--green);z-index:3}
+:is(#list,#plist) tbody tr:hover td{background:light-dark(#f0f5f1,#16241e)}:is(#list,#plist) tr:last-child td{border-bottom:0}
 /* สามช่องคำนวณ: Var. Theo. Use */
-#list td.c,#list tbody tr:hover td.c{background:var(--calc);font-size:16px;font-weight:600;color:light-dark(#10231c,#fff);border-bottom-color:light-dark(#e3c25c,#6b5a1c)}#list tbody tr:hover td.c{background:light-dark(#ffdb75,#52450f)}
-#list td.c.o{color:light-dark(#a82411,#ffa793)}#list td.c.u{color:light-dark(#0b4a72,#9ed2f5)}#list td.c.none{font-weight:400;color:light-dark(#6a5714,#c9b97c)}
-#list th.c{background:var(--sun);color:#10231c;font-size:16px;font-weight:600}#list th.c button:hover{background:#10231c1a}
-#list .c1{border-left:3px solid light-dark(#0b3b2e,#ffc83d)}
-#list th.d{min-width:128px;background:light-dark(#176049,#1d7257)}#list td.d,#list tbody tr:hover td.d{background:light-dark(#e3f2e9,#163a2c);font-size:16px;font-weight:600}#list td.d small{font-size:13px;font-weight:400;color:var(--soft)}#list td.d.none{font-weight:400}#list th.dl{min-width:104px}#list td.dl,#list tbody tr:hover td.dl{border-left:1px solid light-dark(#b9dcc7,#25543f)}#list td.dl.o{color:var(--over)}
-#list td.g{color:var(--soft)}
+:is(#list,#plist) td.c,:is(#list,#plist) tbody tr:hover td.c{background:var(--calc);font-size:16px;font-weight:600;color:light-dark(#10231c,#fff);border-bottom-color:light-dark(#e3c25c,#6b5a1c)}:is(#list,#plist) tbody tr:hover td.c{background:light-dark(#ffdb75,#52450f)}
+:is(#list,#plist) td.c.o{color:light-dark(#a82411,#ffa793)}:is(#list,#plist) td.c.u{color:light-dark(#0b4a72,#9ed2f5)}:is(#list,#plist) td.c.none{font-weight:400;color:light-dark(#6a5714,#c9b97c)}
+:is(#list,#plist) th.c{background:var(--sun);color:#10231c;font-size:16px;font-weight:600}:is(#list,#plist) th.c button:hover{background:#10231c1a}
+:is(#list,#plist) .c1{border-left:3px solid light-dark(#0b3b2e,#ffc83d)}
+:is(#list,#plist) th.d{min-width:128px;background:light-dark(#176049,#1d7257)}:is(#list,#plist) td.d,:is(#list,#plist) tbody tr:hover td.d{background:light-dark(#e3f2e9,#163a2c);font-size:16px;font-weight:600}:is(#list,#plist) td.d small{font-size:13px;font-weight:400;color:var(--soft)}:is(#list,#plist) td.d.none{font-weight:400}:is(#list,#plist) th.dl{min-width:104px}:is(#list,#plist) td.dl,:is(#list,#plist) tbody tr:hover td.dl{border-left:1px solid light-dark(#b9dcc7,#25543f)}:is(#list,#plist) td.dl.o{color:var(--over)}
+:is(#list,#plist) td.g{color:var(--soft)}
 .tag{display:inline-block;font-size:13px;font-weight:500;padding:0 8px;border-radius:10px;background:var(--sun);color:#10231c;margin-left:6px;white-space:nowrap}
 .tools input{flex:1 1 200px}.tools select{flex:0 1 auto;max-width:100%}
 #count{flex:1 1 100%;order:9;color:var(--soft)}
@@ -153,18 +167,22 @@ table select{padding:4px 8px;border-radius:8px}
   .ln .pc{font-size:32px;line-height:1.1}.ln .bt{grid-column:1/-1;grid-row:2}.ln .pc{grid-row:1/3;grid-column:2;align-self:center}.ln .bt{grid-column:1}.track,.gap{grid-column:1/-1}}
 @media(max-width:920px){#groups .cell{display:inline}#groups .cell i{display:none}}
 @media(max-width:820px){
-  .heroGrid{grid-template-columns:minmax(0,1fr)}#plate{justify-self:center;max-width:460px}.inputs{max-width:none}
+  .heroGrid{grid-template-columns:minmax(0,1fr)}.plate{justify-self:center;max-width:460px}.inputs{max-width:none}
   #empty{grid-template-columns:minmax(0,1fr);min-height:0;padding-bottom:0}#scene{width:min(120%,620px);margin:0 0 -26% 8%}
   .two,.sum{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){
-  #plate text{font-size:21px}#plate #tickT{font-size:19px}#plate #plPct{font-size:68px}
+  table#psum :is(th,td){padding:9px 5px;font-size:14px}table#psum small{font-size:12px}
+  .tabs a{flex:1;text-align:center;padding-inline:6px;font-size:16px}.tabs a:first-child{margin-left:0}.on-green{display:flex}.on-green button{font-size:15px}
+  .inputs.three{grid-template-columns:repeat(2,minmax(0,1fr))}.inputs.three label:first-child{grid-column:1/-1}
+  #plist td.d input{width:78px;padding-inline:6px}#plist td.d small{width:2.2em}table#plist th.nm{padding-left:10px}#pView{flex:1 1 100%}
+  .plate text{font-size:21px}.plate .tickT{font-size:19px}.plate .plPct{font-size:68px}
   .pick{order:3;flex:1 1 100%}.pick select{width:100%;max-width:none}
-  #sum{font-size:16px}#sum th,#sum td{padding:9px 6px}#sum th{font-size:15px}
+  :is(#sum,#psum){font-size:16px}:is(#sum,#psum) th,:is(#sum,#psum) td{padding:9px 6px}:is(#sum,#psum) th{font-size:15px}
   #checks summary{gap:12px;font-size:17px}#checks summary b{font-size:36px}
   .stack{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--soft);font-weight:400}.stack td:empty{display:none}
   #compare tr.on{background:light-dark(#e6f1ea,#17392d);border-radius:12px;padding-inline:14px}#compare tr.on td{background:none}#compare td{padding-block:3px}.mini{margin-left:0}
   #groups tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}#groups td:nth-child(n+5){order:5}#groups td:nth-child(2),#groups td:nth-child(3){order:3}#groups td:nth-child(8){order:4}#groups td{padding:0}#groups td::before{float:none;display:block;width:auto;margin:0;font-size:14px}#groups td:first-child{grid-column:1/3;font-size:18px;align-self:center}#groups td:first-child::before{display:none}
   #rank{flex:1 1 100%}.seg button{flex:1;padding-inline:6px;white-space:nowrap}#scope{flex:1 1 100%}
   .tools input{flex:1 1 100%}.tools select,.tools .btn{flex:1 1 40%;justify-content:center}
-  .tall{max-height:70vh}#list .nm{min-width:136px;max-width:136px;padding-left:10px;padding-right:6px}#list th.nm button{padding-left:10px}#list th.d,#list th.dl{min-width:0}#list th.d button,#list td.d{padding-inline:6px}}
-@media(prefers-reduced-motion:no-preference){.arc{transition:stroke-dasharray .5s,stroke-dashoffset .5s}#tick{transition:transform .5s}.btn,.drop,.sw,.sw::after{transition:.15s}}
+  .tall{max-height:70vh}:is(#list,#plist) .nm{min-width:136px;max-width:136px;padding-left:10px;padding-right:6px}:is(#list,#plist) th.nm button{padding-left:10px}:is(#list,#plist) th.d,:is(#list,#plist) th.dl{min-width:0}:is(#list,#plist) th.d button,:is(#list,#plist) td.d{padding-inline:6px}}
+@media(prefers-reduced-motion:no-preference){.arc{transition:stroke-dasharray .5s,stroke-dashoffset .5s}.tick{transition:transform .5s}.btn,.drop,.sw,.sw::after{transition:.15s}}

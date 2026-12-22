@@ -54,3 +54,60 @@ test('พอใช้อีก = Closing ÷ เฉลี่ยใช้/วั�
   const left = (actual, close) => COGS.analyze({ start: '2026-01-01', end: '2026-01-10', items: [{ group: 'Protein', item: 'x', price: 1, open: 0, recv: 0, trans: 0, prod: 0, actual, theo: 0, usage: 0, close, vari: actual }] }).items[0].left;
   assert.equal(left(20, 9), 4.5); assert.equal(left(20, -3), 0); assert.equal(left(0, 9), null);
 });
+
+/* ---------- COG ล่วงหน้า ---------- */
+const CH = ['', '', '', 'Item No.', 'Item', 'Unit', 'Count Qty', 'Count', 'Count Value', 'Already Counted'];
+const cRow = (item, unit, qty, count, value) => ['', '', '', item ? '1001' : '', item, unit, qty, count, value, ''];
+const cGroup = g => ['', '', g, '', '', '', '', '', '', ''];
+const COUNT = () => [CH, ['', 'Unassigned', '', '', '', '', '', '', '', ''],
+  cGroup('Protein'), cRow('ไก่', 'BAG(5 kg)', 2, '', ''), cRow('', 'KG', 2, 12, 1200),
+  cGroup('Packaging material'), cRow('กล่อง', 'EA', 250, 250, 500),
+  cGroup('Produce'), cRow('ผัก', 'KG', 10, 10, 100)];
+const it = (group, item, price, actual, theo, close) => ({ group, item, unit: 'KG', price, open: 0, recv: actual + close, trans: 0, prod: 0, actual, theo, usage: 0, close, vari: actual - theo });
+const BASE = () => ({ center: 'สาขาทดสอบ', start: '2026-01-01', end: '2026-01-07', sale: 70000, waste: 700,
+  items: [it('Protein', 'ไก่', 100, 70, 63, 20), it('Packaging material', 'กล่อง', 2, 700, 0, 300), it('Produce', 'ผัก', 10, 140, 140, 5), it('Supplies Used', 'กระดาษ', 3, 0, 0, 9)] });
+const plan = (count, recv = {}, more = {}) => COGS.forecast(BASE(), { date: '2026-01-08', sale: 10000, waste: null, count: COGS.parseCount(count), recv, ...more });
+const R = (f, n) => f.rows.find(r => r.item === n);
+
+test('ไฟล์นับ: Item ที่นับหลายหน่วยใช้ยอดรวมบรรทัดสุดท้าย', () => {
+  const c = COGS.parseCount(COUNT());
+  assert.deepEqual(c.map(x => [x.group, x.item, x.unit, x.count, x.value]), [['Protein', 'ไก่', 'KG', 12, 1200], ['Packaging material', 'กล่อง', 'EA', 250, 500], ['Produce', 'ผัก', 'KG', 10, 100]]);
+  const twice = [...COUNT(), ['', 'ห้องเย็น', '', '', '', '', '', '', '', ''], cGroup('Protein'), cRow('ไก่', 'KG', 3, 3, 300)];
+  assert.equal(COGS.parseCount(twice).find(x => x.item === 'ไก่').count, 15);
+});
+
+test('COG ล่วงหน้า: นับได้มากกว่ายอดยกมาต้องเตือนให้ใส่ Receive', () => {
+  const f = plan(COUNT());
+  assert.deepEqual(f.missing.map(r => r.item), ['ผัก']);
+  assert.equal(R(f, 'ผัก').actual, -5); assert.equal(R(f, 'ผัก').guess, 25); assert.equal(f.missingB, 250);
+});
+
+test('COG ล่วงหน้า: ใส่ Receive แล้วยอดวันใหม่และยอดสะสมถูก', () => {
+  const f = plan(COUNT(), { ผัก: 25 });
+  assert.equal(f.missing.length, 0);
+  assert.equal(R(f, 'ไก่').actual, 8); assert.ok(Math.abs(R(f, 'ไก่').theo - 9) < 1e-9);
+  assert.ok(Math.abs(f.day.line.food.baht - 1000) < 1e-9); assert.ok(Math.abs(f.day.line.paper.baht - 100) < 1e-9);
+  assert.ok(Math.abs(f.day.line.total.pct - 11) < 1e-9); assert.ok(Math.abs(f.day.line.waste.baht - 100) < 1e-9);
+  assert.ok(Math.abs(f.day.line.variance.baht) < 1e-9);
+  assert.ok(Math.abs(f.total.line.total.baht - 10900) < 1e-9); assert.ok(Math.abs(f.total.line.total.pct - 13.625) < 1e-9);
+});
+
+test('COG ล่วงหน้า: ไม่มียอดขายใช้จำนวนวัน และวันที่ต้องอยู่หลังรอบฐาน', () => {
+  const f = plan(COUNT(), {}, { sale: null, date: '2026-01-09' });
+  assert.equal(f.bySale, false); assert.equal(f.days, 2); assert.ok(Math.abs(R(f, 'ไก่').theo - 18) < 1e-9); assert.equal(f.day.line.total.pct, null);
+  assert.equal(plan(COUNT(), {}, { date: '2026-01-07' }).error, 'date');
+});
+
+test('COG ล่วงหน้า: Item ใหม่ในกลุ่มใหม่ และ Item ที่ไม่ได้นับ', () => {
+  const f = plan([...COUNT().filter(r => r[4] !== 'กล่อง'), cGroup('Bakery'), cRow('ขนมปัง', 'EA', 30, 30, 150)], { ผัก: 25, ขนมปัง: 40 });
+  assert.equal(f.rows.length, 5);
+  const n = R(f, 'ขนมปัง'); assert.deepEqual([n.group, n.price, n.actual, n.useB, n.flag], ['Bakery', 5, 10, 50, 'new']);
+  assert.ok(Math.abs(f.day.line.food.baht - 1050) < 1e-9);
+  assert.equal(R(f, 'กล่อง').flag, 'uncounted'); assert.ok(Math.abs(R(f, 'กล่อง').actual - 100) < 1e-9); // ใช้ค่าเฉลี่ย
+  assert.equal(R(f, 'กระดาษ').flag, ''); assert.equal(R(f, 'กระดาษ').actual, 0);
+});
+
+test('รายงานปกติไม่ถูกอ่านเป็นไฟล์นับ และไฟล์นับไม่ถูกอ่านเป็นรายงาน', () => {
+  assert.equal(COGS.parseCount(base()), null);
+  assert.equal(COGS.parseBook([{ name: 's', rows: COUNT() }], 'f').records.length, 0);
+});
