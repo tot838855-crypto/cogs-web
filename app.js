@@ -185,15 +185,15 @@ function tops() {
   const pool = A.items.filter(i => i.inVar && Math.abs(i.varB) >= .005 && (scope === 'all' || !i.noRecipe));
   const over = pool.filter(i => i.varB > 0).sort((a, b) => b.varB - a.varB), under = pool.filter(i => i.varB < 0).sort((a, b) => a.varB - b.varB);
   const max = Math.max(1, ...pool.map(i => Math.abs(i.varB))), tot = a => a.reduce((t, i) => t + i.varB, 0);
-  const amt = v => Math.abs(v) < 10 ? b2(v) : b0(v);
+  const amt = v => Math.abs(v) < 10 ? b2(v) : b0(v), ofSale = v => A.sale ? pc(v / A.sale * 100) : '';
   const col = (title, a, u) => {
     const top = rankN ? a.slice(0, rankN) : a, c = u ? 'u' : 'o';
-    const sub = !a.length ? '' : top.length < a.length ? `${top.length} อันดับแรก รวม ${b0(tot(top))} บาท จาก ${a.length} รายการ` : `แสดงครบ ${a.length} รายการ`;
-    return `<div><h3><span>${title}</span><span class="${c}">${b0(tot(a))} บาท</span></h3><p class="sub">${sub}</p>${top.length ? `<ol${top.length > 10 ? ' class="dense"' : ''}>${top.map((i, n) =>
-      `<li class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><em>${n + 1}</em><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่ตัดสต็อก</span>' : ''}</span><b class="${c}">${amt(i.varB)}</b><small>${useText(i)}</small></li>`).join('')}</ol>` : '<p class="none">ไม่มีรายการ</p>'}</div>`;
+    const sub = !a.length ? '' : top.length < a.length ? `${top.length} อันดับแรก รวม ${b0(tot(top))} บาท${A.sale ? ` (${ofSale(tot(top))})` : ''} จาก ${a.length} รายการ` : `แสดงครบ ${a.length} รายการ`;
+    return `<div><h3><span>${title}</span><span class="${c}">${b0(tot(a))} บาท${A.sale ? `<small>${ofSale(tot(a))} ของยอดขาย</small>` : ''}</span></h3><p class="sub">${sub}</p>${top.length ? `<ol${top.length > 10 ? ' class="dense"' : ''}>${top.map((i, n) =>
+      `<li class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><em>${n + 1}</em><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่ตัดสต็อก</span>' : ''}</span><b class="${c}">${amt(i.varB)}</b><small>${useText(i)}</small>${A.sale ? `<span class="pct ${c}">${ofSale(i.varB)}</span>` : ''}</li>`).join('')}</ol>` : '<p class="none">ไม่มีรายการ</p>'}</div>`;
   };
   $('tops').innerHTML = col('ของหาย', over) + col('ของเกิน', under, true);
-  $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าสูตร · ของเกิน = ใช้จริงน้อยกว่าสูตร (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่ตัดสต็อก เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่ตัดสต็อกด้วย');
+  $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าสูตร · ของเกิน = ใช้จริงน้อยกว่าสูตร (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (A.sale ? 'และ % ของยอดขาย ' : 'ใส่ยอดขายเพื่อดูเป็น % ') + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่ตัดสต็อก เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่ตัดสต็อกด้วย');
   document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === scope));
   document.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === rankN));
 }
