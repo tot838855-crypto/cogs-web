@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>วิเคราะห์ COGS</title>
+<meta name="claude:search" content="COGS analyzer for a restaurant stock report, in Thai. Drop a myInventory Excel file and it works out food cost, paper cost, waste and variance against targets, ranks the items used over or under recipe, and flags data to check. Deep green header with target bars, white tables below. Also called food cost calculator, variance report, inventory dashboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<div class="hero band">
+  <claude-header class="bar">
+    <strong>วิเคราะห์ COGS</strong>
+    <label class="pick" hidden id="pickBox"><span class="sr">เลือกรอบ</span><select id="period"></select></label>
+    <span class="grow"></span>
+    <label class="btn main" for="file">อัปโหลดไฟล์</label>
+    <input class="sr" type="file" id="file" multiple accept=".xlsx,.xls,.xlsm,.csv">
+  </claude-header>
+
+  <p id="notice" role="status" hidden></p>
+
+  <section id="empty">
+    <h1>วางไฟล์สต๊อก แล้วดู COG ได้ทันที</h1>
+    <label class="drop" for="file">
+      <b>วางไฟล์ที่นี่ หรือกดเพื่อเลือกไฟล์</b>
+      <span>All Items Status by Cost Center จาก myInventory (.xlsx, .xls, .csv) เลือกหลายไฟล์พร้อมกันได้</span>
+    </label>
+    <p id="loading">กำลังโหลดรอบที่บันทึกไว้…</p>
+  </section>
+
+  <section id="top" hidden>
+    <p class="where" id="where"></p>
+    <h1 id="headline"></h1>
+    <p class="lead" id="lead"></p>
+    <div class="heroGrid">
+      <div>
+        <div class="lines" id="lines"></div>
+      </div>
+      <form class="inputs" id="inputs">
+        <label for="sale">ยอดขาย (Sale)
+          <input id="sale" inputmode="decimal" autocomplete="off" placeholder="ใส่ยอดขายของรอบนี้"></label>
+        <label for="waste">ของเสีย (Waste)
+          <input id="waste" inputmode="decimal" autocomplete="off"></label>
+        <p id="wasteNote"></p>
+        <details><summary>แก้เป้าหมาย (%)</summary><div id="targets"></div></details>
+        <p id="saved" role="status"></p>
+      </form>
+    </div>
+  </section>
+</div>
+
+<main id="main" hidden>
+  <section class="band">
+    <h2>รายการที่ใช้เกินและต่ำกว่าสูตรมากที่สุด</h2>
+    <div class="row">
+      <p id="varNote"></p>
+      <div class="seg" role="group" aria-label="เลือกรายการ">
+        <button type="button" data-scope="recipe" aria-pressed="true">เฉพาะที่มีสูตร</button><button type="button" data-scope="all" aria-pressed="false">ทุกรายการ</button>
+      </div>
+    </div>
+    <div class="two" id="tops"></div>
+  </section>
+
+  <section class="band tint">
+    <h2>จุดที่ควรตรวจ</h2>
+    <div id="checks"></div>
+  </section>
+
+  <section class="band">
+    <h2>ต้นทุนตามกลุ่มสินค้า</h2>
+    <p>รวมตามชื่อกลุ่มในไฟล์ ถ้ามีกลุ่มใหม่ เลือกประเภทได้ในตาราง ระบบจะจำไว้ใช้กับทุกรอบ</p>
+    <div class="scroll"><table class="stack" id="groups"></table></div>
+  </section>
+
+  <section class="band">
+    <h2>รายการทั้งหมด</h2>
+    <div class="row tools">
+      <input id="q" type="search" placeholder="ค้นหาชื่อ Item" aria-label="ค้นหาชื่อ Item">
+      <select id="fg" aria-label="กลุ่มสินค้า"></select>
+      <select id="fv" aria-label="มุมมอง">
+        <option value="all">ทุกรายการ</option><option value="used">เฉพาะที่มีการใช้</option>
+        <option value="over">ใช้เกินสูตร</option><option value="under">ใช้ต่ำกว่าสูตร</option>
+        <option value="norecipe">ไม่มีสูตร</option><option value="fresh">Item ใหม่</option>
+      </select>
+      <span class="grow" id="count"></span>
+      <button type="button" class="btn" id="copy">คัดลอกสรุป</button>
+      <button type="button" class="btn" id="xlsx" hidden>ดาวน์โหลด Excel</button>
+    </div>
+    <div class="scroll tall" tabindex="0" aria-label="ตารางรายการทั้งหมด"><table id="list"></table></div>
+  </section>
+
+  <section class="band tint">
+    <h2>เทียบทุกรอบ</h2>
+    <p id="cmpNote"></p>
+    <div class="scroll"><table class="stack" id="compare"></table></div>
+    <div class="row">
+      <button type="button" class="btn" id="xlsxAll" hidden>ดาวน์โหลดทุกรอบเป็น Excel</button>
+      <span class="grow"></span>
+      <button type="button" class="btn quiet" id="del">ลบรอบที่เปิดอยู่</button>
+    </div>
+  </section>
+</main>
+
+<div id="over" hidden>วางไฟล์เพื่อวิเคราะห์</div>
+
+<script src="vendor/xlsx.full.min.js" defer></script>
+<script src="engine.js" defer></script>
+<script src="export.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
