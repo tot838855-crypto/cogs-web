@@ -138,7 +138,7 @@ table select{padding:4px 8px;border-radius:8px}
 #list td.c.o{color:light-dark(#a82411,#ffa793)}#list td.c.u{color:light-dark(#0b4a72,#9ed2f5)}#list td.c.none{font-weight:400;color:light-dark(#6a5714,#c9b97c)}
 #list th.c{background:var(--sun);color:#10231c;font-size:16px;font-weight:600}#list th.c button:hover{background:#10231c1a}
 #list .c1{border-left:3px solid light-dark(#0b3b2e,#ffc83d)}
-#list th.d{min-width:128px;background:light-dark(#176049,#1d7257)}#list td.d,#list tbody tr:hover td.d{background:light-dark(#e3f2e9,#163a2c);font-size:16px;font-weight:600}#list td.d small{font-size:13px;font-weight:400;color:var(--soft)}#list td.d.none{font-weight:400}
+#list th.d{min-width:128px;background:light-dark(#176049,#1d7257)}#list td.d,#list tbody tr:hover td.d{background:light-dark(#e3f2e9,#163a2c);font-size:16px;font-weight:600}#list td.d small{font-size:13px;font-weight:400;color:var(--soft)}#list td.d.none{font-weight:400}#list th.dl{min-width:104px}#list td.dl,#list tbody tr:hover td.dl{border-left:1px solid light-dark(#b9dcc7,#25543f)}#list td.dl.o{color:var(--over)}
 #list td.g{color:var(--soft)}
 .tag{display:inline-block;font-size:13px;font-weight:500;padding:0 8px;border-radius:10px;background:var(--sun);color:#10231c;margin-left:6px;white-space:nowrap}
 .tools input{flex:1 1 200px}.tools select{flex:0 1 auto;max-width:100%}
@@ -165,5 +165,5 @@ table select{padding:4px 8px;border-radius:8px}
   #groups tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}#groups td:nth-child(n+5){order:5}#groups td:nth-child(2),#groups td:nth-child(3){order:3}#groups td:nth-child(8){order:4}#groups td{padding:0}#groups td::before{float:none;display:block;width:auto;margin:0;font-size:14px}#groups td:first-child{grid-column:1/3;font-size:18px;align-self:center}#groups td:first-child::before{display:none}
   #rank{flex:1 1 100%}.seg button{flex:1;padding-inline:6px;white-space:nowrap}#scope{flex:1 1 100%}
   .tools input{flex:1 1 100%}.tools select,.tools .btn{flex:1 1 40%;justify-content:center}
-  .tall{max-height:70vh}#list .nm{min-width:150px;max-width:170px;padding-left:12px}}
+  .tall{max-height:70vh}#list .nm{min-width:136px;max-width:136px;padding-left:10px;padding-right:6px}#list th.nm button{padding-left:10px}#list th.d,#list th.dl{min-width:0}#list th.d button,#list td.d{padding-inline:6px}}
 @media(prefers-reduced-motion:no-preference){.arc{transition:stroke-dasharray .5s,stroke-dashoffset .5s}#tick{transition:transform .5s}.btn,.drop,.sw,.sw::after{transition:.15s}}

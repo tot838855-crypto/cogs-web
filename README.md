@@ -17,6 +17,7 @@
 | Variance | ผลรวม Var. ทุกกลุ่ม ยกเว้น Cleaning Supplies และ Supplies Used |
 | Waste | ยอดที่กรอก หรือ Usage Quantity × ราคา ถ้าไม่ได้กรอก |
 | เฉลี่ยใช้/วัน | Actual Quantity ÷ จำนวนวันในรายงาน |
+| พอใช้อีก (วัน) | Closing Quantity ÷ เฉลี่ยใช้/วัน |
 
 ทุกยอดรวมตามชื่อกลุ่ม ไม่ใช่เลขแถว จำนวน Item จึงเพิ่มหรือลดได้
 

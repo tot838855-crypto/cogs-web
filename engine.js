@@ -160,6 +160,8 @@ const COGS = (() => {
     const items = rec.items.map(i => {
       const ru = rule(i.group, cfg), varB = i.price * i.vari, theoB = i.theo * i.price;
       return { ...i, ...ru, varB, theoB, useB: varB + theoB, wasteB: i.usage * i.price, day: days ? i.actual / days : null,
+        // ของคงเหลือพอใช้อีกกี่วัน: คิดได้เฉพาะ Item ที่มีการใช้
+        left: days && i.actual > 0 ? Math.max(0, i.close) / (i.actual / days) : null,
         noRecipe: i.theo === 0 && i.actual !== 0, fresh: seen.size > 0 && !seen.has(i.item) };
     });
     const inVar = items.filter(i => i.inVar);

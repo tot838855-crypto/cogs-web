@@ -49,3 +49,8 @@ test('เฉลี่ยใช้ต่อวัน = Actual ÷ จำนวน�
   const a = run(base()), i = a.items.find(x => x.item === 'ไก่');
   assert.equal(a.days, 7); assert.equal(i.day, 12 / 7);
 });
+
+test('พอใช้อีก = Closing ÷ เฉลี่ยใช้/วัน', () => {
+  const left = (actual, close) => COGS.analyze({ start: '2026-01-01', end: '2026-01-10', items: [{ group: 'Protein', item: 'x', price: 1, open: 0, recv: 0, trans: 0, prod: 0, actual, theo: 0, usage: 0, close, vari: actual }] }).items[0].left;
+  assert.equal(left(20, 9), 4.5); assert.equal(left(20, -3), 0); assert.equal(left(0, 9), null);
+});

@@ -235,19 +235,20 @@ function filters() {
   $('fg').value = v; if ($('fg').selectedIndex < 0) $('fg').value = '';
 }
 const COLS = [
-  ['item', 'Item', 'nm l'], ['day', 'เฉลี่ยใช้/วัน', 'd'], ['group', 'กลุ่ม', 'l g'], ['unit', 'หน่วย', 'l g'], ['price', 'ราคา'], ['open', 'Opening'], ['recv', 'Receipt'], ['trans', 'Transfer'], ['prod', 'Production'],
+  ['item', 'Item', 'nm l'], ['day', 'เฉลี่ยใช้/วัน', 'd'], ['left', 'พอใช้อีก', 'd dl'], ['group', 'กลุ่ม', 'l g'], ['unit', 'หน่วย', 'l g'], ['price', 'ราคา'], ['open', 'Opening'], ['recv', 'Receipt'], ['trans', 'Transfer'], ['prod', 'Production'],
   ['actual', 'Actual'], ['theo', 'Theoretical'], ['usage', 'Usage'], ['close', 'Closing'], ['vari', 'Variance'], ['varB', 'Var. (บาท)', 'c c1'], ['theoB', 'Theo. (บาท)', 'c'], ['useB', 'Use (บาท)', 'c'],
 ];
 const VIEW = { all: () => true, used: i => i.actual || i.theo, over: i => i.varB > 0, under: i => i.varB < 0, norecipe: i => i.noRecipe, fresh: i => i.fresh };
 function list() {
   const q = $('q').value.trim().toLowerCase(), g = $('fg').value, f = VIEW[$('fv').value];
   const a = A.items.filter(i => (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && f(i));
-  if (sort.k) a.sort((x, y) => (typeof x[sort.k] === 'string' ? x[sort.k].localeCompare(y[sort.k], 'th') : x[sort.k] - y[sort.k]) * sort.dir);
-  $('count').textContent = `${a.length} จาก ${A.items.length} รายการ · ใช้จริง ${b2(a.reduce((t, i) => t + i.useB, 0))} บาท${A.days ? ` · เฉลี่ยใช้/วัน = Actual ÷ ${A.days} วัน` : ''}`;
+  if (sort.k) a.sort((x, y) => (x[sort.k] == null) - (y[sort.k] == null) || (typeof x[sort.k] === 'string' ? x[sort.k].localeCompare(y[sort.k], 'th') : x[sort.k] - y[sort.k]) * sort.dir);
+  $('count').textContent = `${a.length} จาก ${A.items.length} รายการ · ใช้จริง ${b2(a.reduce((t, i) => t + i.useB, 0))} บาท${A.days ? ` · เฉลี่ยใช้/วัน = Actual ÷ ${A.days} วัน · พอใช้อีก = Closing ÷ เฉลี่ยใช้/วัน นับต่อจากวันสุดท้ายของรอบ` : ''}`;
   $('list').className = a.length <= 300 ? 'pin' : '';
   $('list').innerHTML = `<thead><tr>${COLS.map(([k, t, c]) => `<th class="${c || ''}" aria-sort="${sort.k === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" data-k="${k}">${t}${sort.k === k ? sort.dir > 0 ? ' ↑' : ' ↓' : ''}</button></th>`).join('')}</tr></thead><tbody>${a.map(i => `<tr>${COLS.map(([k, , c]) => {
     if (k === 'item') return `<td class="nm l">${esc(i.item)}${i.fresh ? '<span class="tag">ใหม่</span>' : ''}</td>`;
     if (k === 'day') return `<td class="d${i.day ? '' : ' none'}">${i.day == null ? '–' : q3(i.day)}${i.day ? ` <small>${esc(i.unit.split('(')[0])}</small>` : ''}</td>`;
+    if (k === 'left') return `<td class="d dl${i.left == null ? ' none' : i.left ? '' : ' o'}">${i.left == null ? '–' : i.left ? `${sign(nf(1).format(i.left))} <small>วัน</small>` : 'หมด'}</td>`;
     if (typeof i[k] === 'string') return `<td class="${c}">${esc(i[k])}</td>`;
     const money = k.length > 3 && k.endsWith('B') || k === 'useB', hot = k === 'varB' && Math.abs(i.varB) >= 1 ? i.varB > 0 ? ' o' : ' u' : '';
     return `<td class="${(c || '') + hot + (i[k] ? '' : ' none')}">${money ? b2(i[k]) : q3(i[k])}</td>`;
@@ -306,7 +307,7 @@ $('checks').addEventListener('toggle', e => { const c = e.target.dataset.c; if (
 $('q').addEventListener('input', list); $('fg').addEventListener('change', list); $('fv').addEventListener('change', list);
 $('list').addEventListener('click', e => {
   const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
-  const first = ['item', 'group', 'unit'].includes(k) ? 1 : -1;
+  const first = ['item', 'group', 'unit', 'left'].includes(k) ? 1 : -1;
   sort = sort.k !== k ? { k, dir: first } : sort.dir === first ? { k, dir: -first } : { k: null, dir: 1 };
   list(); document.querySelector(`#list [data-k=${k}]`).focus({ preventScroll: true });
 });
