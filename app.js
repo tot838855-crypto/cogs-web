@@ -126,7 +126,7 @@ function render() {
   A = analyze(r);
   const all = [...recs.values()].sort(byDate), many = new Set(all.map(x => x.center)).size > 1;
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
-  hero(r); tops(); checks(); groups(); filters(); list(); compare(all.filter(x => x.center === r.center));
+  hero(r); summary(r); tops(); checks(); groups(); filters(); list(); compare(all.filter(x => x.center === r.center));
 }
 
 function hero(r) {
@@ -169,6 +169,15 @@ function plate() {
   $('plPct').textContent = t.pct == null ? '–' : pc(t.pct); $('plPct').setAttribute('class', t.pct == null ? '' : t.over ? 'over' : 'ok');
   $('plSplit').style.display = t.pct == null ? 'none' : ''; $('plF').textContent = 'Food ' + N0.format(f.pct || 0) + '%'; $('plP').textContent = 'Paper ' + N0.format(p.pct || 0) + '%';
   $('plate').setAttribute('aria-label', t.pct == null ? 'ยังไม่มียอดขาย จึงยังไม่มีสัดส่วนต้นทุน' : `ต้นทุน ${pc(t.pct)} ของยอดขาย เป้า ${t.target}%`);
+}
+
+// ตารางหน้าตาเดียวกับช่องสรุปใน Google Sheet ชื่อแถวตรงกับไฟล์ Excel ที่ดาวน์โหลด
+const ROW = { food: 'Cog (Food)', paper: 'Paper', total: 'Cog', waste: 'Waste', variance: 'Variance' };
+function summary(r) {
+  $('sumNote').textContent = [r.center, span(r)].filter(Boolean).join(' · ');
+  $('sumSale').textContent = A.sale ? b2(A.sale) : 'ยังไม่ใส่';
+  $('sum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th><th scope="col">Actual Bath</th><th scope="col">Actual%</th><th scope="col">Target</th></tr></thead><tbody>${A.lines.map(l =>
+    `<tr><th scope="row">${ROW[l.key]}</th><td>${b2(l.baht)}</td><td>${pc(l.pct)}</td><td>${l.target}%</td></tr>`).join('')}</tbody>`;
 }
 
 const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;

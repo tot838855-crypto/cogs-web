@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500&display=swap">
-<link rel="stylesheet" href="style.css?v=a32e459a">
+<link rel="stylesheet" href="style.css?v=efa775d0">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -109,6 +109,15 @@
 </div>
 
 <main id="main" hidden>
+  <section class="band sum">
+    <div>
+      <h2>ตารางสรุป</h2>
+      <p id="sumNote"></p>
+      <p class="sale">Sale <b id="sumSale"></b></p>
+    </div>
+    <table id="sum"></table>
+  </section>
+
   <section class="band">
     <h2>รายการที่ใช้เกินและต่ำกว่าสูตรมากที่สุด</h2>
     <div class="row">
@@ -167,6 +176,6 @@
 <script src="vendor/xlsx.full.min.js" defer></script>
 <script src="engine.js?v=14927b04" defer></script>
 <script src="export.js?v=6b22ddf6" defer></script>
-<script src="app.js?v=b72fe14e" defer></script>
+<script src="app.js?v=12e94f9d" defer></script>
 </body>
 </html>
