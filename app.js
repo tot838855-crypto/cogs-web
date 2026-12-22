@@ -187,8 +187,8 @@ function tops() {
   const max = Math.max(1, ...pool.map(i => Math.abs(i.varB))), tot = a => a.reduce((t, i) => t + i.varB, 0);
   const col = (title, a, u) => `<div><h3><span>${title}</span><span class="${u ? 'u' : 'o'}">${b0(tot(a))} บาท</span></h3>${a.slice(0, 8).map(i =>
     `<div class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่มีสูตร</span>' : ''}</span><b class="${u ? 'u' : 'o'}">${b0(i.varB)}</b><small>${useText(i)}</small></div>`).join('') || '<p class="none">ไม่มีรายการ</p>'}</div>`;
-  $('tops').innerHTML = col('ใช้เกินสูตร', over) + col('ใช้ต่ำกว่าสูตร', under, true);
-  $('varNote').textContent = scope === 'recipe' ? 'บาท = (ใช้จริง − ตามสูตร) × ราคา ไม่รวม Item ที่ไม่มีสูตร เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'บาท = (ใช้จริง − ตามสูตร) × ราคา รวม Item ที่ไม่มีสูตรด้วย';
+  $('tops').innerHTML = col('ของหาย', over) + col('ของเกิน', under, true);
+  $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าสูตร · ของเกิน = ใช้จริงน้อยกว่าสูตร (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่มีสูตร เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่มีสูตรด้วย');
   document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === scope));
 }
 
@@ -309,7 +309,7 @@ $('copy').addEventListener('click', async e => {
   const over = A.items.filter(i => i.inVar && !i.noRecipe && i.varB > 0).sort((x, y) => y.varB - x.varB).slice(0, 5);
   const t = [`COGS ${r.center} ${span(r)}`, `Sale ${A.sale ? b2(A.sale) : 'ยังไม่ใส่'}`,
     ...A.lines.map(l => `${NAME[l.key]}: ${b2(l.baht)}${l.pct == null ? '' : ` = ${pc(l.pct)} (เป้า ${l.target}%)${l.over ? ' เกินเป้า' : ''}`}`),
-    ...(over.length ? ['', 'ใช้เกินสูตรมากสุด', ...over.map((i, n) => `${n + 1}. ${i.item} +${b0(i.varB)} บาท`)] : [])].join('\n');
+    ...(over.length ? ['', 'ของหายมากสุด', ...over.map((i, n) => `${n + 1}. ${i.item} +${b0(i.varB)} บาท`)] : [])].join('\n');
   try { await navigator.clipboard.writeText(t); flash(b, 'คัดลอกแล้ว'); } catch { flash(b, 'คัดลอกไม่ได้'); }
 });
 

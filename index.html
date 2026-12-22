@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <title>วิเคราะห์ COGS</title>
-<meta name="claude:search" content="COGS analyzer for a restaurant stock report, in Thai. Drop a myInventory Excel file and it works out food cost, paper cost, waste and variance against targets, ranks the items used over or under recipe, and flags data to check. Deep green opening with the cost share drawn on a dinner plate, five target bars under it, a yellow band for checks and white tables. The empty page shows a plate of chicken wings. Also called food cost calculator, variance report, inventory dashboard.">
+<meta name="claude:search" content="COGS analyzer for a restaurant stock report, in Thai. Drop a myInventory Excel file and it works out food cost, paper cost, waste and variance against targets, ranks the items missing from or in excess of recipe usage, and flags data to check. Deep green opening with the cost share drawn on a dinner plate, five target bars under it, a yellow band for checks and white tables. The empty page shows a plate of chicken wings. Also called food cost calculator, variance report, inventory dashboard.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="อัปโหลดรายงานสต๊อกจาก myInventory แล้วดู Food, Paper, COG, Waste และ Variance เทียบเป้าได้ทันที">
 <meta name="theme-color" content="#0b3b2e">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500&display=swap">
-<link rel="stylesheet" href="style.css?v=efa775d0">
+<link rel="stylesheet" href="style.css?v=e6f6deb6">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -59,7 +59,7 @@
   <section id="empty" class="wrap">
     <div>
       <h1><span class="nb">วางไฟล์สต๊อก</span> <span class="nb">แล้วดู COG ได้ทันที</span></h1>
-      <p class="lead">รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนใช้เกินสูตร จากรายงานไฟล์เดียว</p>
+      <p class="lead">รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนของหายหรือของเกิน จากรายงานไฟล์เดียว</p>
       <label class="drop" for="file">
         <b>เลือกไฟล์ หรือลากมาวางที่นี่</b>
         <span>All Items Status by Cost Center จาก myInventory (.xlsx, .xls, .csv) เลือกหลายไฟล์พร้อมกันได้</span>
@@ -119,7 +119,7 @@
   </section>
 
   <section class="band">
-    <h2>รายการที่ใช้เกินและต่ำกว่าสูตรมากที่สุด</h2>
+    <h2>ของหายและของเกินมากที่สุด</h2>
     <div class="row">
       <p id="varNote"></p>
       <div class="seg" role="group" aria-label="เลือกรายการ">
@@ -147,7 +147,7 @@
       <select id="fg" aria-label="กลุ่มสินค้า"></select>
       <select id="fv" aria-label="มุมมอง">
         <option value="all">ทุกรายการ</option><option value="used">เฉพาะที่มีการใช้</option>
-        <option value="over">ใช้เกินสูตร</option><option value="under">ใช้ต่ำกว่าสูตร</option>
+        <option value="over">ของหาย</option><option value="under">ของเกิน</option>
         <option value="norecipe">ไม่มีสูตร</option><option value="fresh">Item ใหม่</option>
       </select>
       <span class="grow" id="count"></span>
@@ -176,6 +176,6 @@
 <script src="vendor/xlsx.full.min.js" defer></script>
 <script src="engine.js?v=14927b04" defer></script>
 <script src="export.js?v=6b22ddf6" defer></script>
-<script src="app.js?v=12e94f9d" defer></script>
+<script src="app.js?v=139646af" defer></script>
 </body>
 </html>
