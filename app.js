@@ -8,6 +8,7 @@ const b0 = v => sign(N0.format(v)), b2 = v => sign(N2.format(v)), q3 = v => sign
 const qty = v => sign(new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(v));
 const pc = v => v == null ? '–' : sign(N2.format(v)) + '%';
 const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const SUB = { food: ['Food', 'วัตถุดิบ'], paper: ['Paper', 'บรรจุภัณฑ์'], total: ['COG รวม', 'Food + Paper'], waste: ['Waste', 'ของเสีย'], variance: ['Variance', 'ต่างจากสูตร'] };
 const NAME = { food: 'Food (วัตถุดิบ)', paper: 'Paper (บรรจุภัณฑ์)', total: 'COG รวม', waste: 'Waste (ของเสีย)', variance: 'Variance' };
 
 const recs = new Map();
@@ -84,7 +85,7 @@ const store = {
 };
 
 /* ---------- อ่านไฟล์ ---------- */
-function notice(t, bad) { const n = $('notice'); n.hidden = !t; n.className = bad ? 'bad' : ''; n.textContent = t || ''; }
+function notice(t, bad) { const n = $('notice'); n.hidden = !t; n.classList.toggle('bad', !!bad); n.textContent = t || ''; }
 async function readFiles(files) {
   if (!files.length) return;
   if (!window.XLSX) return notice('ตัวอ่าน Excel ยังโหลดไม่เสร็จ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง', true);
@@ -118,7 +119,9 @@ async function readFiles(files) {
 function render() {
   if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
   const r = rec(), on = !!r;
-  $('empty').hidden = on; $('top').hidden = $('main').hidden = $('pickBox').hidden = !on;
+  $('empty').hidden = on; $('top').hidden = $('main').hidden = $('pickBox').hidden = $('foot').hidden = !on;
+  document.body.classList.toggle('blank', !on);
+  document.querySelectorAll('.keep').forEach(e => e.hidden = !store.local);
   if (!on) { A = null; if (store.ready || store.local) $('loading').textContent = ''; return; }
   A = analyze(r);
   const all = [...recs.values()].sort(byDate), many = new Set(all.map(x => x.center)).size > 1;
@@ -129,20 +132,21 @@ function render() {
 function hero(r) {
   const t = A.line.total, v = A.line.variance;
   $('where').textContent = [r.center, span(r), `${r.items.length} รายการ`].filter(Boolean).join(' · ');
-  $('headline').textContent = t.pct == null ? `ต้นทุนรวม ${b0(t.baht)} บาท ใส่ยอดขายเพื่อดูเป็น %`
-    : t.over ? `COG ${pc(t.pct)} เกินเป้า ${N2.format(t.pct - t.target)} จุด`
-    : `COG ${pc(t.pct)} อยู่ในเป้า ${t.target}%`;
+  $('headline').innerHTML = (t.pct == null ? [`ต้นทุนรวม ${b0(t.baht)} บาท`, 'ใส่ยอดขายเพื่อดูเป็น %']
+    : [`COG ${pc(t.pct)}`, t.over ? `เกินเป้า ${N2.format(t.pct - t.target)} จุด` : `อยู่ในเป้า ${t.target}%`]).map(x => `<span class="nb">${x}</span>`).join(' ');
   $('lead').textContent = [
     t.over ? `ส่วนที่เกินคิดเป็นเงินราว ${b0(t.gapBaht)} บาท` : '',
     A.noRecipeB > 0 && v.baht > 0 && A.noRecipeB / v.baht > .25
       ? `Variance ${b0(v.baht)} บาท มาจาก Item ที่ไม่มีสูตรตัดสต๊อก ${b0(A.noRecipeB)} บาท${A.sale ? ` ถ้าไม่นับส่วนนี้ Variance เหลือ ${pc(A.recipeVarB / A.sale * 100)}` : ''}` : '',
   ].filter(Boolean).join(' · ');
-  $('lines').innerHTML = `<div class="ln hd"><span>รายการ</span><span>บาท</span><span>% ยอดขาย</span><span>เทียบเป้า</span><span>เป้า</span><span>ส่วนต่าง (บาท)</span></div>` + A.lines.map(l => {
-    const w = l.ratio == null ? 0 : Math.min(l.ratio / 2, 1) * 100;
-    const gap = l.pct == null ? '–' : l.over ? `เกิน ${b0(l.gapBaht)}` : `เหลือ ${b0(-l.gapBaht)}`;
-    return `<div class="ln ${l.key}"><span>${NAME[l.key]}</span><span class="bt">${b2(l.baht)}<span class="only"> บาท</span></span><b class="pc">${pc(l.pct)}</b>
-      <span class="track${l.over ? ' over' : ''}" role="img" aria-label="${l.ratio == null ? 'ยังไม่มียอดขาย' : `${N2.format(l.ratio)} เท่าของเป้า`}"><i style="width:${w}%"></i></span>
-      <span class="tg">${l.target}%</span><span class="gap ${l.pct == null ? '' : l.over ? 'over' : 'ok'}">${gap}<small>${l.ratio == null ? '' : `${N2.format(l.ratio)} เท่าของเป้า<span class="only"> ${l.target}%</span>`}</small></span></div>`;
+  plate();
+  // แต่ละแถบมีสเกลของตัวเอง ขีดคือเป้า จึงไม่มีแถบไหนล้นหรือถูกตัด
+  $('lines').innerHTML = A.lines.map(l => {
+    const max = Math.max(l.target, l.pct || 0) * 1.15 || 1, w = l.pct == null ? 0 : Math.max(0, l.pct) / max * 100;
+    const gap = l.pct == null ? '' : l.over ? `เกิน ${b0(l.gapBaht)} บาท` : `เหลือ ${b0(-l.gapBaht)} บาท`;
+    return `<div class="ln ${l.key}"><h3>${SUB[l.key][0]} <small>${SUB[l.key][1]}</small></h3><b class="pc">${pc(l.pct)}</b><span class="bt">${b2(l.baht)} บาท</span>
+      <span class="track${l.over ? ' over' : ''}" role="img" aria-label="${l.ratio == null ? 'ยังไม่มียอดขาย' : `${N2.format(l.ratio)} เท่าของเป้า`}"><i style="width:${w}%"></i><u style="left:${l.target / max * 100}%"></u></span>
+      <span class="gap ${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>เป้า ${l.target}%</span><span>${gap}</span></span></div>`;
   }).join('');
   const put = (el, v) => { if (document.activeElement !== el) el.value = v == null ? '' : N2.format(v); };
   put($('sale'), r.sale); put($('waste'), r.waste ?? A.wasteAuto);
@@ -153,13 +157,27 @@ function hero(r) {
   document.querySelectorAll('[data-t]').forEach(e => { if (document.activeElement !== e) e.value = A.targets[e.dataset.t]; });
 }
 
+// จาน = ยอดขาย 100% ส่วนที่ระบายสีคือต้นทุน ขีดคือเป้า COG
+function plate() {
+  const { food: f, paper: p, total: t } = A.line, cut = v => Math.min(100, Math.max(0, v || 0));
+  const a = cut(f.pct), b = cut(a + cut(p.pct)) - a, set = (id, from, len) => { $(id).style.strokeDasharray = `${len} ${100 - len}`; $(id).style.strokeDashoffset = -from; $(id).style.opacity = len ? 1 : 0; };
+  set('aFood', 0, a); set('aPaper', a, b);
+  const g = cut(t.target) * 3.6, low = g > 90 && g < 270, off = g + (low ? -15 : 15);
+  $('tick').setAttribute('transform', `rotate(${g})`);
+  $('tickT').setAttribute('transform', `rotate(${off}) translate(0 -202)${low ? ' rotate(180)' : ''} translate(0 6)`);
+  $('tickT').textContent = `เป้า ${t.target}%`;
+  $('plPct').textContent = t.pct == null ? '–' : pc(t.pct); $('plPct').setAttribute('class', t.pct == null ? '' : t.over ? 'over' : 'ok');
+  $('plSplit').style.display = t.pct == null ? 'none' : ''; $('plF').textContent = 'Food ' + N0.format(f.pct || 0) + '%'; $('plP').textContent = 'Paper ' + N0.format(p.pct || 0) + '%';
+  $('plate').setAttribute('aria-label', t.pct == null ? 'ยังไม่มียอดขาย จึงยังไม่มีสัดส่วนต้นทุน' : `ต้นทุน ${pc(t.pct)} ของยอดขาย เป้า ${t.target}%`);
+}
+
 const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
 function tops() {
   const pool = A.items.filter(i => i.inVar && Math.abs(i.varB) >= 1 && (scope === 'all' || !i.noRecipe));
   const over = pool.filter(i => i.varB > 0).sort((a, b) => b.varB - a.varB), under = pool.filter(i => i.varB < 0).sort((a, b) => a.varB - b.varB);
   const max = Math.max(1, ...pool.map(i => Math.abs(i.varB))), tot = a => a.reduce((t, i) => t + i.varB, 0);
   const col = (title, a, u) => `<div><h3><span>${title}</span><span class="${u ? 'u' : 'o'}">${b0(tot(a))} บาท</span></h3>${a.slice(0, 8).map(i =>
-    `<div class="it"><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่มีสูตร</span>' : ''}</span><b class="${u ? 'u' : 'o'}">${b0(i.varB)}</b><small>${useText(i)}</small><i class="${u ? 'u' : ''}" style="width:${Math.max(.6, Math.abs(i.varB) / max * 100)}%"></i></div>`).join('') || '<p class="none">ไม่มีรายการ</p>'}</div>`;
+    `<div class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่มีสูตร</span>' : ''}</span><b class="${u ? 'u' : 'o'}">${b0(i.varB)}</b><small>${useText(i)}</small></div>`).join('') || '<p class="none">ไม่มีรายการ</p>'}</div>`;
   $('tops').innerHTML = col('ใช้เกินสูตร', over) + col('ใช้ต่ำกว่าสูตร', under, true);
   $('varNote').textContent = scope === 'recipe' ? 'บาท = (ใช้จริง − ตามสูตร) × ราคา ไม่รวม Item ที่ไม่มีสูตร เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'บาท = (ใช้จริง − ตามสูตร) × ราคา รวม Item ที่ไม่มีสูตรด้วย';
   document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === scope));
@@ -180,8 +198,8 @@ const opened = new Set(['newGroup']);
 function checks() {
   const on = CHECKS.filter(c => A.checks[c[0]].length);
   $('checks').innerHTML = on.map(([k, t, d, f]) => {
-    const a = A.checks[k], money = k === 'noRecipe' ? `${a.length} รายการ · ${b0(A.noRecipeB)} บาท` : `${a.length} ${k === 'newGroup' ? 'กลุ่ม' : 'รายการ'}`;
-    return `<details data-c="${k}"${opened.has(k) ? ' open' : ''}><summary>${t}<span>${money}</span></summary><p>${d}</p><ul>${a.map(x => { const [n, v] = f(x); return `<li><span>${esc(n)}</span><b>${esc(v)}</b></li>`; }).join('')}</ul></details>`;
+    const a = A.checks[k], sum = k === 'noRecipe' ? `รวม ${b0(A.noRecipeB)} บาท ` : '';
+    return `<details data-c="${k}"${opened.has(k) ? ' open' : ''}><summary><b>${a.length}</b><span>${t}<small>${sum}${d}</small></span></summary><ul>${a.map(x => { const [n, v] = f(x); return `<li><span>${esc(n)}</span><b>${esc(v)}</b></li>`; }).join('')}</ul></details>`;
   }).join('') + (on.length ? '' : '<p class="ok">ไม่พบข้อมูลผิดปกติในรอบนี้</p>');
 }
 
@@ -189,10 +207,10 @@ function groups() {
   const max = Math.max(1, ...A.groups.map(g => g.useB)), p = v => A.sale ? pc(v / A.sale * 100) : '–', T = A.line;
   $('groups').innerHTML = `<thead><tr><th class="l">กลุ่ม</th><th class="l">ประเภท</th><th>นับใน Variance</th><th>Item</th><th>ใช้จริง (บาท)</th><th>% ยอดขาย</th><th>ตามสูตร (บาท)</th><th>Variance (บาท)</th></tr></thead><tbody>${A.groups.map((g, i) => {
     const k = esc(g.group.toLowerCase());
-    return `<tr><td class="l">${esc(g.group)}${g.isNew ? '<span class="tag">กลุ่มใหม่</span>' : ''}</td>
+    return `<tr${g.useB || g.varB ? '' : ' class="idle"'}><td class="l">${esc(g.group)}${g.isNew ? '<span class="tag">กลุ่มใหม่</span>' : ''}</td>
     <td class="l"><select id="gb${i}" data-g="${k}" aria-label="ประเภทของ ${esc(g.group)}"><option value="food"${g.bucket === 'food' ? ' selected' : ''}>Food</option><option value="paper"${g.bucket === 'paper' ? ' selected' : ''}>Paper</option></select></td>
-    <td><input type="checkbox" id="gv${i}" data-gv="${k}"${g.inVar ? ' checked' : ''} aria-label="นับ ${esc(g.group)} ใน Variance"></td><td>${g.n}</td>
-    <td><span class="cell"><span>${b2(g.useB)}</span><i style="width:${Math.max(0, g.useB) / max * 100}%"></i></span></td><td>${p(g.useB)}</td><td>${b2(g.theoB)}</td><td class="${g.inVar && Math.abs(g.varB) >= 1 ? g.varB > 0 ? 'o' : 'u' : 'none'}">${b2(g.varB)}</td></tr>`;
+    <td><input type="checkbox" class="sw" id="gv${i}" data-gv="${k}"${g.inVar ? ' checked' : ''} aria-label="นับ ${esc(g.group)} ใน Variance"></td><td>${g.n}</td>
+    <td><span class="cell"><span>${b2(g.useB)}</span><i class="${g.bucket}" style="width:${Math.max(0, g.useB) / max * 100}%"></i></span></td><td>${p(g.useB)}</td><td>${b2(g.theoB)}</td><td class="${g.inVar && Math.abs(g.varB) >= 1 ? g.varB > 0 ? 'o' : 'u' : 'none'}">${b2(g.varB)}</td></tr>`;
   }).join('')}</tbody><tfoot><tr><td class="l">รวม</td><td></td><td></td><td>${A.items.length}</td><td><span class="cell"><span>${b2(T.total.baht)}</span></span></td><td>${p(T.total.baht)}</td><td>${b2(A.items.reduce((t, i) => t + i.theoB, 0))}</td><td>${b2(T.variance.baht)}</td></tr></tfoot>`;
 }
 
@@ -224,7 +242,7 @@ function compare(all) {
   $('cmpNote').textContent = all.length > 1 ? 'กดชื่อรอบเพื่อเปิดดู รอบที่ช่วงวันที่ซ้อนกันนับแยกกัน'
     : 'มีรอบเดียว อัปโหลดไฟล์รอบอื่นเพิ่มได้ หรือดาวน์โหลด Google Sheet เดิมทั้งเล่มเป็น .xlsx แล้วลากมาวาง ระบบจะแยกทุกแท็บเป็นรอบ พร้อมดึง Sale และ Waste ให้';
   $('compare').innerHTML = `<thead><tr><th class="l">รอบ</th><th>Item</th><th>ยอดขาย</th><th>Food</th><th>Paper</th><th>COG รวม</th><th>Waste</th><th>Variance</th></tr></thead><tbody>${all.map(r => {
-    const a = r.id === cur ? A : analyze(r), c = k => { const l = a.line[k]; return `<td class="${l.over ? 'o' : ''}">${l.pct == null ? b0(l.baht) + ' บาท' : pc(l.pct)}</td>`; };
+    const a = r.id === cur ? A : analyze(r), c = k => { const l = a.line[k]; return `<td class="${l.over ? 'o' : ''}">${l.pct == null ? b0(l.baht) + ' บาท' : pc(l.pct)}${k === 'total' && l.pct != null ? `<span class="mini"><i style="width:${Math.min(100, Math.max(0, l.pct) / (l.target * 1.6) * 100)}%"></i><u></u></span>` : ''}</td>`; };
     return `<tr class="${r.id === cur ? 'on' : ''}"><td class="l"><button type="button" data-open="${esc(r.id)}">${esc(span(r))}</button></td><td>${r.items.length}</td><td>${r.sale ? b2(r.sale) : 'ยังไม่ใส่'}</td>${['food', 'paper', 'total', 'waste', 'variance'].map(c).join('')}</tr>`;
   }).join('')}</tbody>`;
   $('xlsxAll').hidden = !downloads || all.length < 2;
