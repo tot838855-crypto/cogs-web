@@ -137,7 +137,7 @@ function hero(r) {
   $('lead').textContent = [
     t.over ? `ส่วนที่เกินคิดเป็นเงินราว ${b0(t.gapBaht)} บาท` : '',
     A.noRecipeB > 0 && v.baht > 0 && A.noRecipeB / v.baht > .25
-      ? `Variance ${b0(v.baht)} บาท มาจาก Item ที่ไม่มีสูตรตัดสต๊อก ${b0(A.noRecipeB)} บาท${A.sale ? ` ถ้าไม่นับส่วนนี้ Variance เหลือ ${pc(A.recipeVarB / A.sale * 100)}` : ''}` : '',
+      ? `Variance ${b0(v.baht)} บาท มาจาก Item ที่ไม่ตัดสต็อก ${b0(A.noRecipeB)} บาท${A.sale ? ` ถ้าไม่นับส่วนนี้ Variance เหลือ ${pc(A.recipeVarB / A.sale * 100)}` : ''}` : '',
   ].filter(Boolean).join(' · ');
   plate();
   // แต่ละแถบมีสเกลของตัวเอง ขีดคือเป้า จึงไม่มีแถบไหนล้นหรือถูกตัด
@@ -190,10 +190,10 @@ function tops() {
     const top = rankN ? a.slice(0, rankN) : a, c = u ? 'u' : 'o';
     const sub = !a.length ? '' : top.length < a.length ? `${top.length} อันดับแรก รวม ${b0(tot(top))} บาท จาก ${a.length} รายการ` : `แสดงครบ ${a.length} รายการ`;
     return `<div><h3><span>${title}</span><span class="${c}">${b0(tot(a))} บาท</span></h3><p class="sub">${sub}</p>${top.length ? `<ol${top.length > 10 ? ' class="dense"' : ''}>${top.map((i, n) =>
-      `<li class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><em>${n + 1}</em><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่มีสูตร</span>' : ''}</span><b class="${c}">${amt(i.varB)}</b><small>${useText(i)}</small></li>`).join('')}</ol>` : '<p class="none">ไม่มีรายการ</p>'}</div>`;
+      `<li class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><em>${n + 1}</em><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่ตัดสต็อก</span>' : ''}</span><b class="${c}">${amt(i.varB)}</b><small>${useText(i)}</small></li>`).join('')}</ol>` : '<p class="none">ไม่มีรายการ</p>'}</div>`;
   };
   $('tops').innerHTML = col('ของหาย', over) + col('ของเกิน', under, true);
-  $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าสูตร · ของเกิน = ใช้จริงน้อยกว่าสูตร (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่มีสูตร เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่มีสูตรด้วย');
+  $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าสูตร · ของเกิน = ใช้จริงน้อยกว่าสูตร (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่ตัดสต็อก เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่ตัดสต็อกด้วย');
   document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === scope));
   document.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === rankN));
 }
@@ -201,7 +201,7 @@ function tops() {
 const CHECKS = [
   ['newGroup', 'กลุ่มใหม่ที่ยังไม่ได้จัดประเภท', 'นับเป็นวัตถุดิบและรวมใน Variance ไว้ก่อน ตรวจประเภทในตารางกลุ่มสินค้าด้านล่าง', g => [g.group, b2(g.useB) + ' บาท']],
   ['fresh', 'Item ใหม่ที่ไม่เคยอยู่ในรอบก่อน', 'รวมในทุกยอดแล้ว ตรวจว่าราคาและสูตรถูกผูกครบ', i => [i.item, b2(i.useB) + ' บาท']],
-  ['noRecipe', 'ใช้จริงแต่ไม่มีสูตรตัดสต๊อก (Theoretical = 0)', 'ต้นทุนทั้งก้อนกลายเป็น Variance ผูกสูตรในระบบก่อน แล้วค่อยไล่หาของที่หายจริง', i => [i.item, b2(i.varB) + ' บาท']],
+  ['noRecipe', 'ใช้จริงแต่ไม่ตัดสต็อก (Theoretical = 0)', 'ต้นทุนทั้งก้อนกลายเป็น Variance ผูกสูตรในระบบก่อน แล้วค่อยไล่หาของที่หายจริง', i => [i.item, b2(i.varB) + ' บาท']],
   ['negative', 'ยอดใช้จริงติดลบ', 'นับปลายงวดได้มากกว่าของที่มี มักเกิดจากนับผิด หน่วยผิด หรือยังไม่คีย์รับของ', i => [i.item, `${qty(i.actual)} · ${b2(i.useB)} บาท`]],
   ['noUse', 'มียอดตามสูตรแต่ไม่มียอดใช้จริง', 'อาจยังไม่ได้นับ หรือสูตรผูกผิดรายการ', i => [i.item, `ตามสูตร ${q3(i.theo)}`]],
   ['noPrice', 'ราคาเป็น 0 แต่มีการใช้', 'ต้นทุนของรายการนี้หายไปจาก COG', i => [i.item, `ใช้ ${qty(i.actual)}`]],
