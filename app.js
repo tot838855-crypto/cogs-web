@@ -13,7 +13,7 @@ const NAME = { food: 'Food (วัตถุดิบ)', paper: 'Paper (บรร
 
 const recs = new Map();
 let cfg = { targets: {}, groups: {} };
-let cur = null, scope = 'recipe', sort = { k: null, dir: 1 }, A = null, downloads = null;
+let cur = null, rankN = 10, scope = 'recipe', sort = { k: null, dir: 1 }, A = null, downloads = null;
 
 function span(r) {
   if (!r.start) return r.source || 'ไม่ระบุวันที่';
@@ -182,14 +182,20 @@ function summary(r) {
 
 const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
 function tops() {
-  const pool = A.items.filter(i => i.inVar && Math.abs(i.varB) >= 1 && (scope === 'all' || !i.noRecipe));
+  const pool = A.items.filter(i => i.inVar && Math.abs(i.varB) >= .005 && (scope === 'all' || !i.noRecipe));
   const over = pool.filter(i => i.varB > 0).sort((a, b) => b.varB - a.varB), under = pool.filter(i => i.varB < 0).sort((a, b) => a.varB - b.varB);
   const max = Math.max(1, ...pool.map(i => Math.abs(i.varB))), tot = a => a.reduce((t, i) => t + i.varB, 0);
-  const col = (title, a, u) => `<div><h3><span>${title}</span><span class="${u ? 'u' : 'o'}">${b0(tot(a))} บาท</span></h3>${a.slice(0, 8).map(i =>
-    `<div class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่มีสูตร</span>' : ''}</span><b class="${u ? 'u' : 'o'}">${b0(i.varB)}</b><small>${useText(i)}</small></div>`).join('') || '<p class="none">ไม่มีรายการ</p>'}</div>`;
+  const amt = v => Math.abs(v) < 10 ? b2(v) : b0(v);
+  const col = (title, a, u) => {
+    const top = rankN ? a.slice(0, rankN) : a, c = u ? 'u' : 'o';
+    const sub = !a.length ? '' : top.length < a.length ? `${top.length} อันดับแรก รวม ${b0(tot(top))} บาท จาก ${a.length} รายการ` : `แสดงครบ ${a.length} รายการ`;
+    return `<div><h3><span>${title}</span><span class="${c}">${b0(tot(a))} บาท</span></h3><p class="sub">${sub}</p>${top.length ? `<ol${top.length > 10 ? ' class="dense"' : ''}>${top.map((i, n) =>
+      `<li class="it"><i class="${u ? 'u' : ''}" style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></i><em>${n + 1}</em><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่มีสูตร</span>' : ''}</span><b class="${c}">${amt(i.varB)}</b><small>${useText(i)}</small></li>`).join('')}</ol>` : '<p class="none">ไม่มีรายการ</p>'}</div>`;
+  };
   $('tops').innerHTML = col('ของหาย', over) + col('ของเกิน', under, true);
   $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าสูตร · ของเกิน = ใช้จริงน้อยกว่าสูตร (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่มีสูตร เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่มีสูตรด้วย');
   document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === scope));
+  document.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === rankN));
 }
 
 const CHECKS = [
@@ -293,7 +299,8 @@ $('groups').addEventListener('change', e => {
   cfg.groups[k] = { bucket: tr.querySelector('select').value, inVar: tr.querySelector('input').checked };
   store.saveCfg(); const id = e.target.id; render(); $(id)?.focus({ preventScroll: true });
 });
-document.querySelector('.seg').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; tops(); } });
+$('scope').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; tops(); } });
+$('rank').addEventListener('click', e => { if (e.target.dataset.n) { rankN = +e.target.dataset.n; try { localStorage.setItem('cogs-web:rank', rankN); } catch {} tops(); } });
 $('checks').addEventListener('toggle', e => { const c = e.target.dataset.c; if (c) opened[e.target.open ? 'add' : 'delete'](c); }, true);
 $('q').addEventListener('input', list); $('fg').addEventListener('change', list); $('fv').addEventListener('change', list);
 $('list').addEventListener('click', e => {
@@ -335,6 +342,7 @@ $('del').addEventListener('click', e => {
 addEventListener('claude:export', e => A && e.detail.setRows('#list', A.items.map(i => Object.fromEntries(COLS.map(([k, t]) => [t, i[k]])))));
 
 const boot = d => {
+  try { const n = localStorage.getItem('cogs-web:rank'); if (['10', '20', '30', '0'].includes(n)) rankN = +n; } catch {}
   if (d?.cur) cur = d.cur; if (d?.scope) scope = d.scope; if (d?.sort) sort = d.sort;
   if (d?.q) $('q').value = d.q; if (d?.fv) $('fv').value = d.fv;
   store.start(() => { const f = document.activeElement?.id; render(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); });
