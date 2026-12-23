@@ -290,9 +290,40 @@ const COGS = (() => {
       missing, missingB: sum(missing.filter(r => r.bucket !== 'none'), r => (r.avg - r.actual) * r.price), dayRec, sumRec };
   }
 
+  /* ---------- Top by Flavour / Top by Protein จากรายงานขาย ---------- */
+  // หาทุกค่าจากชื่อหัวตาราง (Name, Quantity Sold) และชื่อรายการ ไม่อ้างเลขแถวหรือคอลัมน์ ไฟล์ขยับตำแหน่งได้
+  const PROTEINS = [['Boneless', /^boneless$/i], ['Classics', /^classics?$/i], ['Tenders', /^tenders?$/i]];
+  const FLAVOUR = /^\d+\s+(.+?)\s+(?:boneless|tenders?|wings?|classics?)$/i; // "3 Garlic Parmesan Boneless" → Garlic Parmesan
+  function parseMix(rows, source = '') {
+    const parts = []; let part = null, center = '', when = null;
+    for (const row of rows) {
+      const cells = row || [], c = cells.map(norm), n = c.findIndex(x => /^(menu)?(item)?name$/.test(x)), q = c.findIndex(x => /^(quantity|qty)sold$/.test(x));
+      if (n >= 0) {
+        if (part && part.n === n && part.q === q) continue; // หัวตารางซ้ำเมื่อขึ้นหน้าใหม่ ยังเป็นตารางเดิม
+        part = q >= 0 ? { n, q, lines: [] } : null; if (part) parts.push(part); continue;
+      }
+      const after = i => cells.slice(i + 1).map(text).find(Boolean) || '';
+      const d = c.indexOf('businessdates'), l = c.findIndex(x => /^locations?$/.test(x));
+      if (d >= 0) when ??= dates(after(d)) || dates(cells[d]);
+      if (l >= 0) center ||= after(l);
+      if (part && text(cells[part.n]) && isNum(cells[part.q])) part.lines.push({ name: text(cells[part.n]), qty: num(cells[part.q]) });
+    }
+    if (!when) for (const row of rows.slice(0, 40)) for (const x of row || []) when ??= dates(x);
+    // กลุ่มใหญ่กับกลุ่มย่อยใช้ชื่อเดียวกันได้ (เช่น Modifiers) ใช้แถวล่างซึ่งเป็นกลุ่มย่อย
+    const last = re => { const a = parts.map(p => p.lines.findLast(x => re.test(x.name))?.qty).filter(v => v != null); return a.length ? sum(a, v => v) : null; };
+    const fl = new Map();
+    for (const x of parts.flatMap(p => p.lines)) { const m = FLAVOUR.exec(x.name); if (!m) continue; const k = m[1].toLowerCase(), o = fl.get(k) || { name: m[1], qty: 0 }; o.qty += x.qty; fl.set(k, o); }
+    const flavours = [...fl.values()], proteins = PROTEINS.map(([name, re]) => ({ name, qty: last(re) })), found = proteins.filter(p => p.qty != null);
+    if (!flavours.length && !found.length) return null;
+    const inFlav = sum(flavours, f => f.qty);
+    return { id: 'mix_' + hash(center) + '_' + (when ? when.join('_') : 'x' + hash(source)), center, start: when?.[0] ?? null, end: when?.[1] ?? null, source,
+      flavours, proteins: proteins.map(p => ({ ...p, qty: p.qty ?? 0 })), missing: proteins.filter(p => p.qty == null).map(p => p.name),
+      flavourTotal: Math.max(last(/^modifiers?$/i) ?? 0, inFlav), proteinTotal: sum(found, p => p.qty) };
+  }
+
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, forecast, addDays, analyze, rule, itemKey, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, forecast, addDays, analyze, rule, itemKey, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;

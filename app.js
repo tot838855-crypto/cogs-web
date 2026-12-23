@@ -90,7 +90,7 @@ async function readFiles(files) {
   if (!files.length) return;
   if (!window.XLSX) return notice('ตัวอ่าน Excel ยังโหลดไม่เสร็จ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง', true);
   notice('กำลังอ่านไฟล์…');
-  const got = [], bad = [];
+  const got = [], bad = [], sold = [];
   for (const f of files) {
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: false });
@@ -98,10 +98,12 @@ async function readFiles(files) {
       const p = COGS.parseBook(sheets, f.name);
       got.push(...p.records);
       const c = p.records.length ? null : sheets.map(x => COGS.parseCount(x.rows)).find(Boolean);
+      const mx = p.records.length || c ? [] : sheets.map(x => COGS.parseMix(x.rows, sheets.length > 1 ? `${f.name} › ${x.name}` : f.name)).filter(Boolean);
       if (c) pending = { count: c, file: f.name };
+      else if (mx.length) sold.push(...mx);
       else if (!p.records.length) {
         const m = p.errors.find(e => e.missing);
-        bad.push(m ? `${f.name}: ขาดคอลัมน์ ${m.missing.join(', ')}` : `${f.name}: ไม่พบหัวตาราง "Item Group Name" ใช้ไฟล์ All Items Status by Cost Center หรือไฟล์นับสต็อก InventoryDetails`);
+        bad.push(m ? `${f.name}: ขาดคอลัมน์ ${m.missing.join(', ')}` : `${f.name}: ไม่พบหัวตาราง "Item Group Name" ใช้ไฟล์ All Items Status by Cost Center ไฟล์นับสต็อก InventoryDetails หรือรายงานขายที่มีหัวตาราง Name กับ Quantity Sold`);
       }
     } catch { bad.push(`${f.name}: เปิดไฟล์ไม่ได้ ไฟล์อาจเสียหรือไม่ใช่ Excel`); }
   }
@@ -111,6 +113,8 @@ async function readFiles(files) {
     recs.set(r.id, r); store.saveRec(r.id);
   }
   if (got.length) cur = [...got].sort(byDate)[0].id;
+  for (const m of sold) mixes[m.id] = m;
+  if (sold.length) { mixCur = [...sold].sort(byDate)[0].id; saveMix(); }
   const cnt = pending;
   const ok = got.length === 1 ? `อ่านแล้ว ${got[0].items.length} รายการ · ${span(got[0])}` : got.length ? `อ่านแล้ว ${got.length} รอบ เลือกดูได้จากช่องด้านบน` : '';
   if (cnt) {
@@ -121,9 +125,11 @@ async function readFiles(files) {
       if (hit < cnt.count.length / 2) bad.push(`ไฟล์ Closing มีชื่อ Item ตรงกับรอบ ${span(rec())} แค่ ${hit} จาก ${cnt.count.length} รายการ อาจเป็นไฟล์ของสาขาอื่น`);
     }
     if (location.hash !== '#plan') location.hash = '#plan';
-  }
+  } else if (sold.length && !got.length) location.hash = '#mix';
+  else if (got.length && location.hash === '#mix') location.hash = '';
   const okC = cnt && rec() ? `อ่านยอดนับแล้ว ${cnt.count.length} รายการ · นับ ${span({ start: plans[cur].date, end: plans[cur].date })} ถ้าเป็นวันอื่น แก้วันที่ได้ด้านล่าง` : '';
-  notice([ok, okC, ...bad].filter(Boolean).join('\n'), bad.length > 0);
+  const okM = sold.length ? `อ่านรายงานขายแล้ว · ${sold.map(span).join(', ')}` : '';
+  notice([ok, okC, okM, ...bad].filter(Boolean).join('\n'), bad.length > 0);
   render();
   if (cnt && rec()) { if (!plans[cur].sale && !link) $('pSale').focus({ preventScroll: true }); }
   else if (got.length === 1 && !rec().sale && !link && !$('top').hidden) $('sale').focus({ preventScroll: true });
@@ -133,12 +139,15 @@ async function readFiles(files) {
 function render() {
   if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
   attach();
-  const r = rec(), on = !!r, plan = location.hash === '#plan', p = plan && on ? plans[cur] : null, show = plan ? !!p : on;
-  $('empty').hidden = show; $('foot').hidden = !show; $('pickBox').hidden = !on;
-  $('top').hidden = $('main').hidden = plan || !on; $('ptop').hidden = $('pmain').hidden = !p;
-  document.body.classList.toggle('blank', !show); emptyText(plan, r);
-  [['tab1', !plan], ['tab2', plan]].forEach(([id, x]) => x ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'));
+  const mix = location.hash === '#mix', m = mix ? mixRec() : null;
+  const r = rec(), on = !!r, plan = location.hash === '#plan', p = plan && on ? plans[cur] : null, show = mix ? !!m : plan ? !!p : on;
+  $('empty').hidden = show; $('foot').hidden = !show; $('pickBox').hidden = mix ? !m : !on;
+  $('mmain').hidden = !m; $('top').hidden = $('main').hidden = plan || mix || !on; $('ptop').hidden = $('pmain').hidden = !p;
+  document.body.classList.toggle('blank', !show); emptyText(plan, r, mix);
+  [['tab1', !plan && !mix], ['tab2', plan], ['tab3', mix]].forEach(([id, x]) => x ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'));
   document.querySelectorAll('.keep').forEach(e => e.hidden = !store.local);
+  $('footT').textContent = mix ? 'รายงานขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น เปิดในเครื่องอื่นให้อัปโหลดไฟล์เดิมอีกครั้ง' : 'ไฟล์และยอดขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ถ้าจะย้ายเครื่อง ให้ดาวน์โหลด Excel แล้วอัปโหลดในเครื่องใหม่';
+  if (mix) { if (m || store.ready || store.local) $('loading').textContent = ''; if (m) mixPage(m); return; }
   if (!on) { A = null; if (store.ready || store.local) $('loading').textContent = ''; return; }
   syncSheet(r, p);
   A = analyze(r);
@@ -418,9 +427,14 @@ function attach() {
   plans[cur] = { date: old?.date ?? COGS.addDays(r.end, 1), sale: old?.sale ?? null, waste: old?.waste ?? null, recv: old?.recv ?? {}, guess: old?.guess ?? {}, ...pending };
   pending = null; savePlans(); pView = '';
 }
-function emptyText(plan, r) {
+function emptyText(plan, r, mix) {
   if (!$('ePlate')) { const c = $('plate').cloneNode(true); c.id = 'ePlate'; $('empty').append(c); plate(c, { food: {}, paper: {}, total: { pct: null, target: COGS.TARGETS.total } }); } // หน้าปัดว่าง รอไฟล์
   const nb = a => a.map(x => `<span class="nb">${esc(x)}</span>`).join(' ');
+  $('ePlate').hidden = !!mix;
+  if (mix) {
+    $('eHead').innerHTML = nb(['วางรายงานขาย', 'แล้วดูว่าอะไรขายดี']); $('eLead').textContent = 'สรุป Top by Flavour และ Top by Protein พร้อมสัดส่วนให้จากไฟล์เดียว';
+    $('eDrop').textContent = 'เลือกไฟล์ หรือลากมาวางที่นี่'; $('eNote').textContent = 'รายงานขายจากระบบ (.xlsx, .xls, .csv) ที่มีหัวตาราง Name และ Quantity Sold'; return;
+  }
   $('eHead').innerHTML = nb(!plan ? ['วางไฟล์สต็อก', 'แล้วดู COG ได้ทันที'] : r ? ['วางไฟล์ Closing', 'แล้วดู COG ล่วงหน้า'] : ['ดู COG ล่วงหน้า', 'ก่อนรายงานออก']);
   $('eLead').textContent = !plan ? 'รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนของหายหรือของเกิน จากรายงานไฟล์เดียว'
     : r ? `ใช้รอบ ${span(r)} เป็นฐาน แล้วประเมิน Theoretical ให้เอง ไม่ต้องรอระบบ` : 'วางรายงาน All Items Status รอบล่าสุดเป็นฐานก่อน แล้วตามด้วยไฟล์ Closing วางพร้อมกันสองไฟล์ก็ได้';
@@ -527,6 +541,32 @@ $('pDel').addEventListener('click', e => again(e.currentTarget, 'กดอีก
 addEventListener('hashchange', () => { linkFromHash(); render(); scrollTo({ top: 0 }); });
 document.querySelector('.tabs').addEventListener('click', () => notice(''));
 
+/* ---------- แท็บ Top ขายดี ---------- */
+let mixes = {}, mixCur = null, mixSort = 'qty';
+try { mixes = JSON.parse(localStorage.getItem('cogs-web:mix') || '{}') || {}; } catch {}
+const saveMix = () => { try { localStorage.setItem('cogs-web:mix', JSON.stringify(mixes)); } catch {} };
+const mixRec = () => mixes[mixCur] || Object.values(mixes).sort(byDate)[0] || null;
+function mixPage(m) {
+  const all = Object.values(mixes).sort(byDate), many = new Set(all.map(x => x.center)).size > 1; mixCur = m.id;
+  $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x === m ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
+  $('mWhere').textContent = [m.center, span(m)].filter(Boolean).join(' · ');
+  const best = a => [...a].sort((x, y) => y.qty - x.qty)[0], share = (q, t) => t > 0 ? q / t * 100 : null;
+  const say = (a, t, w) => a.length && t > 0 ? `<span class="nb">${esc(best(a).name)}</span> <span class="nb">${w} ${pc(share(best(a).qty, t))}</span>` : '';
+  $('mHead').innerHTML = say(m.flavours, m.flavourTotal, 'ขายดีสุด') || say(m.proteins, m.proteinTotal, 'ขายดีสุด');
+  const table = (el, title, a, t) => {
+    const top = best(a)?.qty || 1, rows = [...a].sort((x, y) => mixSort === 'name' ? x.name.localeCompare(y.name) : y.qty - x.qty || x.name.localeCompare(y.name));
+    el.innerHTML = `<thead><tr><th scope="col">${title}</th><th scope="col">${b0(t)}</th><th><span class="sr">สัดส่วน</span></th></tr></thead><tbody>${rows.map(x =>
+      `<tr><th scope="row">${esc(x.name)}<i style="width:${Math.max(0, x.qty) / top * 100}%"></i></th><td>${b0(x.qty)}</td><td>${pc(share(x.qty, t))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่พบในไฟล์นี้</td></tr>'}</tbody>`;
+  };
+  table($('mFlav'), 'Top by Flavour', m.flavours, m.flavourTotal); table($('mProt'), 'Top by Protein', m.proteins, m.proteinTotal);
+  const other = m.flavourTotal - m.flavours.reduce((t, x) => t + x.qty, 0);
+  $('mFlavN').textContent = other >= 1 && m.flavours.length ? `ยอดรวมมีตัวเลือกอื่นที่ไม่ใช่รสชาติอยู่ ${b0(other)} ครั้ง` : 'นับทุกครั้งที่ลูกค้าเลือกรส จานที่เลือกได้สองรสนับเป็นสองครั้ง';
+  $('mProtN').textContent = m.missing.length ? `ไม่พบ ${m.missing.join(', ')} ในไฟล์นี้` : 'ยอดตามกลุ่มในรายงาน คอมโบนับทั้งตัวคอมโบและจานข้างใน';
+  document.querySelectorAll('#mSort button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === mixSort));
+}
+$('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = e.target.dataset.s; mixPage(mixRec()); } });
+$('mDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { delete mixes[mixCur]; mixCur = null; saveMix(); notice(''); render(); scrollTo({ top: 0 }); }));
+
 /* ---------- การกดและพิมพ์ ---------- */
 $('file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; readFiles(f); });
 let depth = 0;
@@ -537,7 +577,7 @@ addEventListener('dragover', e => { if (hasFile(e)) e.preventDefault(); });
 addEventListener('drop', e => { if (!hasFile(e)) return; e.preventDefault(); depth = 0; $('over').hidden = true; readFiles([...e.dataTransfer.files]); });
 
 function open(id) { cur = id; notice(''); document.activeElement?.blur?.(); render(); }
-$('period').addEventListener('change', e => open(e.target.value));
+$('period').addEventListener('change', e => { if (location.hash === '#mix') { mixCur = e.target.value; notice(''); render(); } else open(e.target.value); });
 $('compare').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) { open(b.dataset.open); scrollTo({ top: 0 }); } });
 
 $('inputs').addEventListener('submit', e => e.preventDefault());
