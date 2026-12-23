@@ -27,9 +27,9 @@ const rec = () => recs.get(cur);
 const analyze = r => Object.assign(COGS.analyze(r, cfg, [...recs.values()].filter(o => o.id !== r.id && o.center === r.center && (o.end || '') < (r.end || ''))), { draft: isDraft() });
 
 /* ---------- ค่ากลางของทุกสาขา ---------- */
-// settings.json = ประเภทและ Variance ที่ทุกเครื่องใช้ร่วมกัน ค่าที่แก้ในเครื่องเป็นฉบับร่าง และหายไปเมื่อค่ากลางเปลี่ยน
-const SHARE = 'cogs-web:shared', WEB = /^https?:$/.test(location.protocol) && !window.claude;
-let shared = null, sharedAt = 0, sharedBad = false; // null = ยังไม่รู้ค่ากลาง
+// กด "เสร็จ" แล้วค่าไปอยู่ที่เก็บกลาง ทุกเครื่องโหลดจากที่เดียวกัน ค่าที่ยังส่งไม่ได้เป็นฉบับร่างและมีป้ายบอก
+const KEPT = 'cogs-web:shared', SPOT = window.claude ? null : SHARE.place(location.hostname, location.pathname);
+let shared = null, vault = null, sharedAt = 0, sharedTs = '', sharedBad = false; // shared null = ยังไม่รู้ค่ากลาง, vault = กุญแจที่เข้ารหัสไว้
 const clone = x => JSON.parse(JSON.stringify(x));
 function tidy(x) { // เหลือเฉพาะค่าที่ใช้ได้และต่างจากค่าตั้งต้น เรียงชื่อเสมอ จึงเทียบกันตรง ๆ ได้
   const all = (m, keep) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => { const o = {}; if (['food', 'paper', 'none'].includes(v?.bucket)) o.bucket = v.bucket; if (typeof v?.inVar === 'boolean') o.inVar = v.inVar; return [COGS.itemKey(k), o]; })
@@ -47,18 +47,27 @@ function adopt(x) {
   if (moved && recs.size) notice('ใช้ค่ากลางล่าสุดของทุกสาขาแล้ว ค่าที่ปรับไว้ในเครื่องนี้ถูกแทนที่');
   return moved;
 }
-const sharedKept = () => { try { return JSON.parse(localStorage.getItem(SHARE) || 'null'); } catch { return null; } };
-async function loadShared() {
-  if (!WEB) return; sharedAt = Date.now();
-  try {
-    const r = await fetch('settings.json', { cache: 'no-cache' }), x = r.ok ? await r.json() : null;
-    if (!x || typeof x.items !== 'object' || typeof x.groups !== 'object') throw 0;
-    if ($('adj').open) { sharedAt = 0; return; } // กำลังแก้อยู่ ค่อยโหลดใหม่ตอนปิดหน้าต่าง
-    try { localStorage.setItem(SHARE, JSON.stringify(x)); } catch {}
-    const first = !shared || sharedBad, was = isDraft(), moved = adopt(x); if (moved || first || was !== isDraft()) render();
-  } catch { if (!shared) { sharedBad = true; render(); } }
+const sharedKept = () => { try { return JSON.parse(localStorage.getItem(KEPT) || 'null'); } catch { return null; } };
+// รับค่ากลางที่อ่านหรือเขียนได้ ข้ามถ้าเก่ากว่าที่มีอยู่
+function take(x) {
+  if (x.at && x.at < sharedTs) return false;
+  sharedTs = x.at || sharedTs; vault = x.key || null; const first = !shared || sharedBad, was = isDraft();
+  try { localStorage.setItem(KEPT, JSON.stringify({ groups: x.groups, items: x.items, key: x.key, at: x.at })); } catch {}
+  const moved = adopt(x); return moved || first || was !== isDraft();
 }
-addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - sharedAt > 60e3) loadShared(); });
+async function loadShared() {
+  if (!SPOT || $('adj').open || free) return; sharedAt = Date.now();
+  try { const x = await SHARE.read(SPOT); if ($('adj').open || free) { sharedAt = 0; return; } if (take(x)) render(); }
+  catch { if (!sharedBad) { sharedBad = true; render(); } }
+}
+const recheck = ms => { if (!document.hidden && Date.now() - sharedAt > ms) loadShared(); };
+addEventListener('visibilitychange', () => recheck(30e3)); setInterval(() => recheck(280e3), 60e3);
+// ส่งค่าที่แก้ให้ทุกสาขา: อ่านค่าล่าสุดก่อน แล้วใส่เฉพาะที่เครื่องนี้แก้
+async function publish() {
+  const token = await SHARE.unseal(vault, secret), now = await SHARE.read(SPOT, token), t = tidy(now);
+  take(await SHARE.write(SPOT, token, { ...tidy(SHARE.merge(shared, tidy(cfg), t)), key: now.key }));
+}
+const WHY = { key: 'กุญแจใช้ไม่ได้แล้ว ต้องใส่กุญแจใหม่', busy: 'ระบบไม่ว่าง รอสักครู่แล้วกดเสร็จอีกครั้ง', broken: 'ที่เก็บค่ากลางเสียหาย แจ้งผู้ดูแลเว็บ', offline: 'ส่งไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วกดเสร็จอีกครั้ง' };
 
 /* ---------- ที่เก็บข้อมูล: db ของหน้านี้ หรือเบราว์เซอร์ถ้าใช้ db ไม่ได้ ---------- */
 const store = {
@@ -89,7 +98,7 @@ const store = {
   async start(done) {
     let use = null;
     try { use = window.claude?.use && await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(r, 12000, null))]); } catch {}
-    if (!use) { this.local = this.ready = true; const mine = new Map(recs); this.readLocal(); mine.forEach((r, k) => recs.set(k, r)); if (mine.size) this.writeLocal(); const kept = WEB && sharedKept(); if (kept) adopt(kept); return done(); }
+    if (!use) { this.local = this.ready = true; const mine = new Map(recs); this.readLocal(); mine.forEach((r, k) => recs.set(k, r)); if (mine.size) this.writeLocal(); const kept = SPOT && sharedKept(); if (kept) take(kept); return done(); }
     this.db = use;
     let gotP = false, gotC = false;
     const slow = setTimeout(() => { $('loading').textContent = 'ยังเชื่อมต่อข้อมูลที่บันทึกไว้ไม่ได้ อัปโหลดไฟล์เพื่อวิเคราะห์ได้ก่อน'; if (rec()) this.say('ยังเชื่อมต่อที่เก็บข้อมูลไม่ได้ ผลนี้ยังไม่ถูกบันทึก'); }, 10000);
@@ -256,7 +265,7 @@ function summary(r) {
     `<tr><th scope="row">${ROW[l.key]}</th><td>${b2(l.baht)}</td><td>${pc(l.pct)}</td><td>${l.target}%</td></tr>`).join('')}</tbody>`;
 }
 
-const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น' : ''].filter(Boolean).join(' · ');
+const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? (shared ? 'ยังตรวจค่ากลางล่าสุดไม่ได้' : 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น') : ''].filter(Boolean).join(' · ');
 const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
 function tops() {
   const adjT = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง', shut = !free;
@@ -299,7 +308,7 @@ function checks() {
 
 function groups() {
   const shut = !free, dis = shut ? ' disabled' : '', bar = $('gLock');
-  bar.firstElementChild.innerHTML = (shut ? KEYHOLE + 'ประเภทและ Variance ล็อกอยู่' : 'ปลดล็อกแล้ว แก้ประเภทและ Variance ได้') + (isDraft() ? ' · ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : shared ? ' · ใช้ค่าเดียวกันทุกสาขา' : ''); bar.lastElementChild.textContent = shut ? 'ใส่รหัส' : 'ล็อก';
+  bar.firstElementChild.innerHTML = (shut ? KEYHOLE + 'ประเภทและ Variance ล็อกอยู่' : 'ปลดล็อกแล้ว แก้ประเภทและ Variance ได้') + (isDraft() ? ' · ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : shared && !sharedBad ? ' · ใช้ค่าเดียวกันทุกสาขา' : ''); if (!sending) bar.lastElementChild.textContent = shut ? 'ใส่รหัส' : isDraft() && vault ? 'เสร็จ' : 'ล็อก';
   const max = Math.max(1, ...A.groups.map(g => g.useB)), p = v => A.sale ? pc(v / A.sale * 100) : '–', T = A.line;
   $('groups').innerHTML = `<thead><tr><th class="l">กลุ่ม</th><th class="l">ประเภท</th><th>นับใน Variance</th><th>Item</th><th>ใช้จริง (บาท)</th><th>% ยอดขาย</th><th>ตามสูตร (บาท)</th><th>Variance (บาท)</th></tr></thead><tbody>${A.groups.map((g, i) => {
     const k = esc(g.group.toLowerCase());
@@ -659,12 +668,12 @@ $('groups').addEventListener('change', e => {
 const CODE = { s: 'G3R2HmfoMqoJRiLQfn9s6w==', n: 600000, h: 'RlMzDHUsXgOKIXY3Oo78TQd0ciKWPgBJHRV05mCgy1c=' };
 const TRY = 'cogs-web:lock-try', TRIES = 5, WAIT = 30, IDLE = 2 * 60e3;
 const KEYHOLE = '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" fill="currentColor"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
-let free = false, freeT = 0, pinThen = null; // free = ใส่รหัสแล้ว จนกว่าจะปิดหน้าต่าง กดล็อก หรือไม่แตะ 2 นาที
+let free = false, freeT = 0, pinThen = null, secret = '', sending = false; // free = ใส่รหัสแล้ว จนกว่าจะปิดหน้าต่าง กดล็อก หรือไม่แตะ 2 นาที
 try { localStorage.removeItem('cogs-web:lock'); } catch {} // รหัสรุ่นเก่าที่แต่ละเครื่องตั้งเอง
 const tries = () => { try { return JSON.parse(localStorage.getItem(TRY) || 'null') || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } };
 const setTries = t => { try { t ? localStorage.setItem(TRY, JSON.stringify(t)) : localStorage.removeItem(TRY); } catch {} };
-const relock = () => { clearTimeout(freeT); free = false; if ($('adj').open) $('adj').close(); else if (A) render(); };
-const stay = () => { clearTimeout(freeT); if (free) freeT = setTimeout(() => $('adj').open ? stay() : relock(), IDLE); };
+const relock = () => { clearTimeout(freeT); free = false; secret = ''; if ($('adj').open) $('adj').close(); else if (A) render(); };
+const stay = () => { clearTimeout(freeT); if (free) freeT = setTimeout(() => $('adj').open || sending ? stay() : relock(), IDLE); };
 async function codeOk(p) {
   const t = x => new TextEncoder().encode(x), k = await crypto.subtle.importKey('raw', t(p), 'PBKDF2', false, ['deriveBits']);
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: t(CODE.s), iterations: CODE.n }, k, 256)))) === CODE.h;
@@ -685,29 +694,35 @@ $('pinF').addEventListener('submit', async e => {
   try {
     const good = await codeOk(p);
     if (!$('pin').open) return; // กดยกเลิกระหว่างตรวจ
-    if (good) { setTries(); free = true; stay(); $('pin').close(); return pinThen(); }
+    if (good) { setTries(); free = true; secret = p; stay(); $('pin').close(); return pinThen(); }
     const n = t.n + 1, full = n >= TRIES; setTries({ n: full ? 0 : n, until: full ? Date.now() + WAIT * 1000 : 0 });
     pinErr(full ? `ใส่ผิดครบ ${TRIES} ครั้ง รอ ${WAIT} วินาที` : 'รหัสไม่ถูกต้อง ตรวจตัวพิมพ์เล็กใหญ่และภาษาของแป้นพิมพ์', true);
   } catch { pinErr('เบราว์เซอร์นี้ตรวจรหัสไม่ได้ ลองอัปเดตเบราว์เซอร์'); } finally { $('pinOk').disabled = false; $('pinOk').textContent = 'ปลดล็อก'; }
 });
 $('pinNo').addEventListener('click', () => $('pin').close());
 $('pin').addEventListener('close', () => { $('pin1').value = ''; pinSee(false); });
-$('gLock').addEventListener('click', e => { if (e.target.closest('button')) free ? relock() : pinAsk(render); });
+$('gLock').addEventListener('click', async e => {
+  const b = e.target.closest('button'); if (!b || sending) return; if (!free) return pinAsk(render);
+  if (!isDraft() || !vault) return relock();
+  sending = true; b.textContent = 'กำลังส่งให้ทุกสาขา…'; $('groups').inert = true;
+  try { await publish(); notice('ใช้กับทุกสาขาแล้ว'); sending = false; relock(); } catch (x) { notice(WHY[x.code] || WHY.offline, true); stay(); } finally { sending = false; $('groups').inert = false; render(); }
+});
 
 /* ---------- ปรับแต่งราย Item ---------- */
 const before = () => shared ? { items: shared.items, groups: shared.groups } : { items: {} }; // ค่าก่อนแก้: ค่ากลาง ถ้าไม่รู้ค่ากลางใช้ค่าตั้งต้น
-// รายการค่าปรับแต่งทั้งชุดเป็นข้อความ ใช้ส่งให้ผู้ดูแลใส่ใน settings.json
-const adjText = () => { const c = tidy(cfg), say = v => [v.bucket && { food: 'Food', paper: 'Paper', none: 'ไม่นับ' }[v.bucket], 'inVar' in v && (v.inVar ? 'รวม Variance' : 'ไม่รวม Variance')].filter(Boolean).join(', '), nm = new Map(A.items.flatMap(i => [['i' + COGS.itemKey(i.item), i.item], ['g' + COGS.itemKey(i.group), i.group]]));
-  const lines = (m, t, p) => Object.entries(m).map(([k, v]) => `${t}${nm.get(p + k) || k} = ${say(v)}`);
-  return ['ค่าปรับแต่ง COG สำหรับทุกสาขา', ...lines(c.groups, 'กลุ่ม ', 'g'), ...lines(c.items, '', 'i')].concat(Object.keys(c.groups).length + Object.keys(c.items).length ? [] : ['ใช้ค่าตั้งต้นทั้งหมด']).join('\n'); };
 let adj = [], adjWas = null; // adj = แถวที่แสดง เรียงตอนกรองเท่านั้น แถวจะได้ไม่สลับที่ระหว่างกด
 const BUCKET = [['food', 'Food'], ['paper', 'Paper'], ['none', 'ไม่นับ']];
+const adjSay = (t, bad) => { // บรรทัดบอกสถานะ และกล่องใส่กุญแจครั้งแรก
+  const d = isDraft(), n = $('adjNote'); $('adjReset').hidden = shared ? !d : !Object.keys(cfg.items).length; $('keyBox').hidden = !shared || (!!vault && !keyBad);
+  n.textContent = t || (!shared ? '' : !d ? 'ตอนนี้ตรงกับค่าที่ทุกสาขาใช้' : vault && !keyBad ? 'กดเสร็จแล้วทุกสาขาจะใช้ค่านี้ทันที' : 'ค่าที่แก้ยังอยู่เฉพาะเครื่องนี้ ต้องตั้งกุญแจก่อน ปุ่มเสร็จจึงจะส่งให้ทุกสาขาได้');
+  n.classList.toggle('draft', d || !!bad); n.classList.toggle('bad', !!bad);
+};
+let keyBad = false;
 function adjSum() {
   const cell = (k, t) => { const l = A.line[k], w = adjWas.line[k], v = x => x.pct == null ? b0(x.baht) : pc(x.pct);
     return `<div class="${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>${t}</span><b>${v(l)}</b><small>${v(l) === v(w) && Math.abs(l.baht - w.baht) < .5 ? `${b0(l.baht)} บาท` : `เดิม ${v(w)}`}</small></div>`; };
   $('adjSum').innerHTML = cell('food', 'Food') + cell('paper', 'Paper') + cell('total', 'COG') + cell('variance', 'Variance');
-  $('adjN').textContent = `เฉพาะที่ปรับแล้ว (${owned(A)})`; const d = isDraft(); $('adjReset').hidden = shared ? !d : !Object.keys(cfg.items).length; $('adjCopy').hidden = !d;
-  $('adjNote').textContent = d ? 'ค่าที่แก้ยังอยู่เฉพาะเครื่องนี้ สาขาอื่นยังไม่เห็น ถ้าจะใช้กับทุกสาขา กด "คัดลอกค่าปรับแต่ง" แล้วส่งให้ผู้ดูแลเว็บ' : shared ? 'ตอนนี้ตรงกับค่ากลางที่ทุกสาขาใช้' : ''; $('adjNote').classList.toggle('draft', d);
+  $('adjN').textContent = `เฉพาะที่ปรับแล้ว (${owned(A)})`; adjSay();
 }
 const adjState = i => `<small>ใช้ ${b0(i.useB)}</small><div class="p3" role="group" aria-label="${esc(i.item)} นับใน">${BUCKET.map(([b, t]) => `<button type="button" data-b="${b}" aria-pressed="${i.bucket === b}">${t}</button>`).join('')}</div>`;
 function adjRows() {
@@ -729,7 +744,7 @@ function setItem(i, field, v) {
     e.querySelectorAll('[data-b]').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === x.bucket)); e.querySelector('.sw').checked = x.inVar; });
 }
 const adjShow = () => {
-  adjWas = COGS.analyze(rec(), { ...cfg, ...before() }); $('adjReset').textContent = shared ? 'กลับไปใช้ค่ากลาง' : 'คืนค่าเดิมทั้งหมด'; delete $('adjReset').dataset.o; $('adjQ').value = ''; $('adjOnly').checked = false;
+  adjWas = COGS.analyze(rec(), { ...cfg, ...before() }); $('adjReset').textContent = shared ? 'ยกเลิกที่แก้' : 'คืนค่าเดิมทั้งหมด'; if (SPOT) $('keyLink').href = SHARE.keyPage(SPOT); delete $('adjReset').dataset.o; $('adjQ').value = ''; $('adjOnly').checked = false;
   $('adjG').innerHTML = $('fg').innerHTML; $('adjG').value = ''; adjSum(); adjRows();
   $('adj').showModal(); $('adj').querySelector('.adjBody').scrollTop = 0; $('adj').querySelector('.adjBody').focus();
 };
@@ -738,10 +753,26 @@ $('adjList').addEventListener('click', e => { const b = e.target.closest('[data-
 $('adjList').addEventListener('change', e => { if (e.target.matches('.sw')) setItem(A.items[e.target.closest('.ai').dataset.i], 'inVar', e.target.checked); });
 $('adjQ').addEventListener('input', adjRows); $('adjG').addEventListener('change', adjRows); $('adjOnly').addEventListener('change', adjRows);
 $('adjReset').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อคืนค่าเดิม', () => { Object.assign(cfg, clone(before())); store.saveCfg(); A = analyze(rec()); adjSum(); adjRows(); }));
-$('adjCopy').addEventListener('click', async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(adjText()); flash(b, 'คัดลอกแล้ว'); } catch { flash(b, 'คัดลอกไม่ได้'); } });
-$('adjDone').addEventListener('click', () => $('adj').close());
-$('adj').addEventListener('click', e => { if (e.target === e.currentTarget) e.target.close(); }); // แตะนอกหน้าต่าง
-$('adj').addEventListener('close', () => { free = false; render(); if (!sharedAt) loadShared(); }); // ปิดหน้าต่างแล้วล็อกทันที
+$('adjDone').addEventListener('click', async () => {
+  if (sending) return; if (!isDraft() || !vault || keyBad) return $('adj').close();
+  const b = $('adjDone'); sending = true; b.disabled = true; b.textContent = 'กำลังส่ง…'; $('adjList').inert = true; adjSay('กำลังส่งให้ทุกสาขา…');
+  try { await publish(); $('adj').close(); notice('ใช้กับทุกสาขาแล้ว'); }
+  catch (e) { keyBad = e.code === 'key'; adjSay(WHY[e.code] || WHY.offline, true); $('adjNote').scrollIntoView({ block: 'nearest' }); }
+  finally { sending = false; b.disabled = false; b.textContent = 'เสร็จ'; $('adjList').inert = false; }
+});
+// ออกโดยไม่กดเสร็จทั้งที่แก้ไว้: ถามก่อน จะได้ไม่มีค่าค้างอยู่เครื่องเดียว
+const adjStay = () => sending || (isDraft() && !!vault && !keyBad);
+const adjHint = () => { adjSay('ยังไม่ได้ส่ง กด "เสร็จ" เพื่อใช้กับทุกสาขา หรือ "ยกเลิกที่แก้"', true); $('adjNote').scrollIntoView({ block: 'nearest' }); };
+$('adj').addEventListener('cancel', e => { if (e.target === e.currentTarget && adjStay()) { e.preventDefault(); if (!sending) adjHint(); } });
+$('adj').addEventListener('click', e => { if (e.target === e.currentTarget) adjStay() ? sending || adjHint() : e.target.close(); }); // แตะนอกหน้าต่าง
+$('keyF').addEventListener('submit', async e => {
+  e.preventDefault(); const b = $('keyOk'), i = $('keyIn'), say = t => { $('keyE').textContent = t; }; if (b.disabled) return;
+  b.disabled = true; b.textContent = 'กำลังตรวจ…'; say('');
+  try { const x = await SHARE.install(SPOT, i.value.trim(), secret); i.value = ''; keyBad = false; vault = x.key; sharedTs = x.at; adjSay(isDraft() ? '' : 'ตั้งกุญแจแล้ว จากนี้กดเสร็จแล้วทุกสาขาใช้ค่านั้นทันที'); }
+  catch (x) { say({ kind: 'ไม่ใช่กุญแจแบบที่ใช้ได้ ต้องขึ้นต้นด้วย github_pat_', wide: 'กุญแจนี้แก้โค้ดเว็บได้ด้วย ไม่ปลอดภัย สร้างใหม่โดยให้สิทธิ์เฉพาะ Issues', key: 'กุญแจใช้ไม่ได้ ตรวจว่าเลือก repo นี้และให้สิทธิ์ Issues แบบ Read and write', busy: 'ระบบไม่ว่าง ลองอีกครั้งในอีกสักครู่', broken: WHY.broken }[x.code] || 'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'); }
+  finally { b.disabled = false; b.textContent = 'บันทึกกุญแจ'; }
+});
+$('adj').addEventListener('close', () => { free = false; secret = ''; render(); if (!sharedAt) loadShared(); }); // ปิดหน้าต่างแล้วล็อกทันที
 
 $('scope').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; pick(e.target, () => A && tops()); } });
 $('rank').addEventListener('click', e => { if (e.target.dataset.n) { rankN = +e.target.dataset.n; try { localStorage.setItem('cogs-web:rank', rankN); } catch {} pick(e.target, () => A && tops()); } });
