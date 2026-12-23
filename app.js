@@ -279,7 +279,7 @@ function list() {
 
 function compare(all) {
   $('cmpNote').textContent = all.length > 1 ? 'กดชื่อรอบเพื่อเปิดดู รอบที่ช่วงวันที่ซ้อนกันนับแยกกัน'
-    : 'มีรอบเดียว อัปโหลดไฟล์รอบอื่นเพิ่มได้ หรือดาวน์โหลด Google Sheet เดิมทั้งเล่มเป็น .xlsx แล้วลากมาวาง ระบบจะแยกทุกแท็บเป็นรอบ พร้อมดึง Sale และ Waste ให้';
+    : 'มีรอบเดียว อัปโหลดไฟล์รอบอื่นเพิ่มได้ หรืออัปโหลดไฟล์ Excel ที่รวมหลายรอบไว้ในเล่มเดียว';
   $('compare').innerHTML = `<thead><tr><th class="l">รอบ</th><th>Item</th><th>ยอดขาย</th><th>Food</th><th>Paper</th><th>COG รวม</th><th>Waste</th><th>Variance</th></tr></thead><tbody>${all.map(r => {
     const a = r.id === cur ? A : analyze(r), c = k => { const l = a.line[k]; return `<td class="${l.over ? 'o' : ''}">${l.pct == null ? b0(l.baht) + ' บาท' : pc(l.pct)}${k === 'total' && l.pct != null ? `<span class="mini"><i style="width:${Math.min(100, Math.max(0, l.pct) / (l.target * 1.6) * 100)}%"></i><u></u></span>` : ''}</td>`; };
     return `<tr class="${r.id === cur ? 'on' : ''}"><td class="l"><button type="button" data-open="${esc(r.id)}">${esc(span(r))}</button></td><td>${r.items.length}</td><td>${r.sale ? b2(r.sale) : 'ยังไม่ใส่'}</td>${['food', 'paper', 'total', 'waste', 'variance'].map(c).join('')}</tr>`;
@@ -296,7 +296,7 @@ function again(b, ask, act) {
 
 /* ---------- ยอดขายและ Waste จาก Google Sheet ---------- */
 // link = {id, tab} เก็บในเบราว์เซอร์นี้ ยอดที่พิมพ์เองมาก่อนเสมอ ยอดที่มาจากชีตติดป้าย auto และเปลี่ยนตามชีต
-const LINK = 'cogs-web:sheet', LB = { sale: 'ยอดขาย', waste: 'Waste' };
+const LINK = 'cogs-web:sheet';
 let link = null, readSheet = null;
 const sheetAt = new Map();
 // sheetId มาจากลิงก์เชื่อมชีตเท่านั้น จำไว้แม้เลิกเชื่อม จะได้ใส่ตัวย่อสาขาแล้วกลับมาใช้ได้
@@ -349,33 +349,33 @@ function sheetDone() {
 }
 const dayRuns = a => a.reduce((o, d) => { const x = o.at(-1); if (x && COGS.addDays(x.end, 1) === d) x.end = d; else o.push({ start: d, end: d }); return o; }, []).map(x => span(x).replace(/ \d{4}$/, '')).join(', ');
 const SHEET_ERR = {
-  offline: () => 'ไม่มีอินเทอร์เน็ต ยังดึงยอดจากชีตไม่ได้',
-  tab: e => `ไม่พบแท็บ “${e.tab}” ในชีต ตรวจตัวย่อสาขา`,
-  year: e => `แท็บ “${e.tab}” ในชีตเป็นของปีอื่น จึงไม่ดึงมาใช้`,
-  store: (e, s) => `ไม่มีแท็บไหนชื่อร้านตรงกับ ${s.center} (${e.stores.join(', ')}) ใส่เฉพาะตัวย่อของสาขานี้`,
-  closed: () => 'เปิดชีตไม่ได้ ตรวจว่าชีตยังแชร์แบบ “ทุกคนที่มีลิงก์” ดูได้',
+  offline: () => 'ไม่มีอินเทอร์เน็ต ยังดึงยอดไม่ได้',
+  tab: e => `ไม่พบยอดเดือน ${MON[e.m - 1]} ของสาขา ${link.tab} ตรวจตัวย่อสาขา`,
+  year: e => `ยอดเดือน ${MON[e.m - 1]} มีวันในสัปดาห์ (Day) ไม่ตรงปฏิทิน อาจเป็นของปีอื่น จึงยังไม่ใส่ให้`,
+  store: (e, s) => `ตัวย่อที่ใส่ไม่ตรงกับ ${s.center} (เป็นของ ${e.stores.join(', ')}) ใส่เฉพาะตัวย่อของสาขานี้`,
+  closed: () => 'เปิดยอดขายรายวันไม่ได้ ตรวจว่าต้นทางยังเปิดแชร์อยู่',
 };
 function sheetNote(o, s) {
   if (!link) return [];
   const again = ' <button type="button" data-gs="again">ดึงใหม่</button>';
-  if (!s) return ['ไฟล์นี้ไม่มีช่วงวันที่ จึงดึงยอดจากชีตไม่ได้'];
-  if (s.busy) return ['กำลังดึงยอดจากชีต…'];
+  if (!s) return ['ไฟล์นี้ไม่มีช่วงวันที่ จึงใส่ยอดให้อัตโนมัติไม่ได้'];
+  if (s.busy) return ['กำลังดึงยอดขาย…'];
   if (s.e) return [esc((SHEET_ERR[s.e.code] || SHEET_ERR.closed)(s.e, s)) + again];
-  const t = s.t, tab = esc(t.tabs.join(' + ')), out = [];
-  if (!t.ready) return [(t.last ? `ชีต ${tab} มียอดถึงวันที่ ${short(t.last)} ยังไม่ถึง ${short(s.end)} จึงยังไม่ใส่ให้` : `ชีต ${tab} ยังไม่มียอดขายของช่วงนี้`) + again];
+  const t = s.t, out = [];
+  if (!t.ready) return [(t.last ? `ยอดขายรายวันมีถึง ${short(t.last)} ยังไม่ถึง ${short(s.end)} จึงยังไม่ใส่ให้` : 'ยังไม่มียอดขายรายวันของช่วงนี้') + again];
   const got = ['sale', 'waste'].filter(k => o.auto?.[k]);
-  if (got.length) out.push(`${got.map(k => LB[k]).join(' และ ')} จากชีต ${tab}${again}`);
-  for (const k of ['sale', 'waste']) { const v = fromSheet(t, k); if (v != null && !o.auto?.[k]) out.push(`${LB[k]} ในชีต ${tab} คือ ${b2(v)} <button type="button" data-gs="${k}">ใช้ยอดจากชีต</button>`); }
-  if (t.noSale.length) out.push(`ชีตไม่มียอดขายวันที่ ${dayRuns(t.noSale)}`);
-  if (t.noWaste.length) out.push(`ชีตยังไม่ลง Waste วันที่ ${dayRuns(t.noWaste)}`);
-  if (!t.mine && t.store) out.push(`ชื่อร้านในชีตคือ “${esc(t.store)}” ตรวจว่าเป็นสาขานี้`);
+  if (got.length) out.push(`ใส่${got.length > 1 ? 'ยอดขายและ Waste ' : got[0] === 'sale' ? 'ยอดขาย' : ' Waste '}ให้อัตโนมัติแล้ว${again}`);
+  for (const k of ['sale', 'waste']) { const v = fromSheet(t, k); if (v != null && !o.auto?.[k]) out.push(`${k === 'sale' ? 'ยอดขาย' : 'Waste '}รายวันรวมได้ ${b2(v)} <button type="button" data-gs="${k}">ใช้ยอดนี้</button>`); }
+  if (t.noSale.length) out.push(`ไม่มียอดขายวันที่ ${dayRuns(t.noSale)}`);
+  if (t.noWaste.length) out.push(`ยังไม่ลง Waste วันที่ ${dayRuns(t.noWaste)}`);
+  if (!t.mine && t.store) out.push(`ยอดนี้เป็นของ “${esc(t.store)}” ตรวจว่าเป็นสาขานี้`);
   return out;
 }
 function sheetForm() {
   const el = $('gsTab'); if (document.activeElement !== el && !el.dataset.typed) el.value = link?.tab || '';
-  $('gsSum').textContent = link ? `Google Sheet เชื่อมแล้ว (${link.tab})` : 'ดึงยอดขายกับ Waste จาก Google Sheet';
+  $('gsSum').textContent = link ? `ใส่ยอดขายอัตโนมัติ (${link.tab})` : 'ใส่ยอดขายกับ Waste อัตโนมัติ';
   $('gsHas').hidden = !sheetId; $('gsNone').hidden = !!sheetId;
-  $('gsOff').hidden = !link; $('gsGo').textContent = link ? 'บันทึก' : 'เชื่อมชีต';
+  $('gsOff').hidden = !link; $('gsGo').textContent = link ? 'บันทึก' : 'เชื่อม';
 }
 $('gsTab').addEventListener('input', e => { e.target.dataset.typed = 1; });
 $('gsTab').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('gsGo').click(); } });
@@ -393,14 +393,14 @@ for (const id of ['inputs', 'pInputs']) $(id).addEventListener('click', e => {
   if (k === 'again') setLink(link); else { const o = id === 'inputs' ? rec() : plans[cur]; o[k] = null; if (o.auto) o.auto[k] = 0; }
   render();
 });
-// ลิงก์เชื่อมชีต: …/#sheet=<รหัสชีต>&tab=ABC เปิดครั้งเดียวก็เชื่อมให้ ไม่ใส่ tab ก็ได้ แล้วค่อยพิมพ์ตัวย่อสาขาในหน้าเว็บ
+// ลิงก์เชื่อม: …/#link=<รหัส>&branch=ABC (แบบเดิม #sheet=…&tab=… ยังใช้ได้) เปิดครั้งเดียวก็เชื่อมให้ ไม่ใส่ branch ก็ได้ แล้วค่อยพิมพ์ตัวย่อสาขาในหน้าเว็บ
 function linkFromHash() {
-  const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('sheet')) return;
-  const id = SALES.linkId(q.get('sheet')), tab = SALES.codes(q.get('tab')).join(', ') || link?.tab;
+  const q = new URLSearchParams(location.hash.slice(1)), raw = q.get('link') ?? q.get('sheet'); if (raw == null) return;
+  const id = SALES.linkId(raw), tab = SALES.codes(q.get('branch') ?? q.get('tab')).join(', ') || link?.tab;
   history.replaceState(null, '', location.pathname + location.search);
-  if (!id) return notice('ลิงก์เชื่อมชีตไม่ครบ ขอลิงก์ใหม่จากคนที่ส่งให้', true);
+  if (!id) return notice('ลิงก์เชื่อมไม่ครบ ขอลิงก์ใหม่จากคนที่ส่งให้', true);
   setLink({ id, tab }); $('gs').open = !tab;
-  notice(tab ? `เชื่อม Google Sheet แล้ว (${tab})\nเว็บจะใส่ยอดขายกับ Waste ตามวันที่ของไฟล์ให้เอง` : 'เชื่อม Google Sheet แล้ว\nอัปโหลดไฟล์ แล้วใส่ตัวย่อสาขาใต้ช่องยอดขาย');
+  notice(tab ? `เชื่อมยอดขายรายวันแล้ว (${tab})\nเว็บจะใส่ยอดขายกับ Waste ตามวันที่ของไฟล์ให้เอง` : 'เชื่อมยอดขายรายวันแล้ว\nอัปโหลดไฟล์ แล้วใส่ตัวย่อสาขาใต้ช่องยอดขาย');
 }
 
 /* ---------- แท็บ COG ล่วงหน้า ---------- */

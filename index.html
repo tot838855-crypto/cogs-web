@@ -59,14 +59,14 @@
           <label for="waste">ของเสีย (Waste)
             <input id="waste" inputmode="decimal" autocomplete="off"></label>
           <p id="wasteNote"></p>
-          <details id="gs"><summary id="gsSum">ดึงยอดขายกับ Waste จาก Google Sheet</summary>
+          <details id="gs"><summary id="gsSum">ใส่ยอดขายกับ Waste อัตโนมัติ</summary>
             <div id="gsBox">
               <div id="gsHas">
                 <label for="gsTab">ตัวย่อสาขา</label>
                 <p class="gsRow"><input id="gsTab" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="เช่น ABC"><button type="button" class="btn" id="gsGo"></button><button type="button" id="gsOff" hidden>เลิกเชื่อม</button></p>
-                <p>ดูจากชื่อแท็บในชีต เช่น “ABC Dec.” ให้ใส่ ABC ถ้าบางเดือนใช้ตัวย่ออื่น ใส่คั่นด้วยจุลภาค เช่น ABC, XYZ</p>
+                <p>ถ้าสาขาเคยเปลี่ยนตัวย่อ ใส่ทั้งสองตัวคั่นด้วยจุลภาค เช่น ABC, XYZ</p>
               </div>
-              <p id="gsNone">เครื่องนี้ยังไม่ได้เชื่อมชีต กดลิงก์เชื่อมชีตที่ร้านส่งให้หนึ่งครั้ง แล้วจะเปลี่ยนตัวย่อสาขาตรงนี้ได้</p>
+              <p id="gsNone">เครื่องนี้ยังไม่ได้เชื่อม กดลิงก์เชื่อมที่ร้านส่งให้หนึ่งครั้ง แล้วจะเปลี่ยนตัวย่อสาขาตรงนี้ได้</p>
             </div></details>
           <details><summary>แก้เป้าหมาย (%)</summary><div id="targets"></div></details>
           <p id="saved" role="status"></p>
@@ -212,9 +212,9 @@
 
 <script src="vendor/xlsx.full.min.js" defer></script>
 <script src="engine.js?v=e0470696" defer></script>
-<script src="sheet.js?v=7aed8f19" defer></script>
+<script src="sheet.js?v=1577e77a" defer></script>
 <script src="export.js?v=e304b6dc" defer></script>
-<script src="app.js?v=04c0e32f" defer></script>
+<script src="app.js?v=14375f36" defer></script>
 <script src="glass.js?v=13bc9ac7" defer></script>
 </body>
 </html>

@@ -43,9 +43,9 @@ const SALES = (() => {
         found.push({ tab, days, store, mine: same(store, center), order: i });
       }));
       const live = found.filter(f => rightYear(f.days, y, m)).sort((a, b) => a.order - b.order);
-      if (!live.length) throw err(found.length ? 'year' : 'tab', { tab: found[0]?.tab || names(list[0], m)[0] });
+      if (!live.length) throw err(found.length ? 'year' : 'tab', { tab: found[0]?.tab || names(list[0], m)[0], m });
       const hit = live.find(f => f.mine) || live[0];
-      if (!hit.mine && new Set(live.map(f => plain(f.store))).size > 1) throw err('store', { stores: live.map(f => `${f.tab} = ${f.store}`) });
+      if (!hit.mine && new Set(live.map(f => plain(f.store))).size > 1) throw err('store', { stores: live.map(f => f.store) });
       return hit;
     }
     // รวมยอดตั้งแต่ start ถึง end (YYYY-MM-DD) นับทั้งสองวัน
