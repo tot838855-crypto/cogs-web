@@ -107,7 +107,7 @@ async function readFiles(files) {
   }
   for (const r of got) {
     const old = recs.get(r.id);
-    if (old) { r.sale ??= old.sale; r.waste ??= old.waste; }
+    if (old) for (const k of ['sale', 'waste']) if (r[k] == null) { r[k] = old[k]; if (old.auto?.[k]) (r.auto ??= {})[k] = 1; }
     recs.set(r.id, r); store.saveRec(r.id);
   }
   if (got.length) cur = [...got].sort(byDate)[0].id;
@@ -125,8 +125,8 @@ async function readFiles(files) {
   const okC = cnt && rec() ? `อ่านยอดนับแล้ว ${cnt.count.length} รายการ · นับ ${span({ start: plans[cur].date, end: plans[cur].date })} ถ้าเป็นวันอื่น แก้วันที่ได้ด้านล่าง` : '';
   notice([ok, okC, ...bad].filter(Boolean).join('\n'), bad.length > 0);
   render();
-  if (cnt && rec()) { if (!plans[cur].sale) $('pSale').focus({ preventScroll: true }); }
-  else if (got.length === 1 && !rec().sale && !$('top').hidden) $('sale').focus({ preventScroll: true });
+  if (cnt && rec()) { if (!plans[cur].sale && !link) $('pSale').focus({ preventScroll: true }); }
+  else if (got.length === 1 && !rec().sale && !link && !$('top').hidden) $('sale').focus({ preventScroll: true });
 }
 
 /* ---------- แสดงผล ---------- */
@@ -140,6 +140,7 @@ function render() {
   [['tab1', !plan], ['tab2', plan]].forEach(([id, x]) => x ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'));
   document.querySelectorAll('.keep').forEach(e => e.hidden = !store.local);
   if (!on) { A = null; if (store.ready || store.local) $('loading').textContent = ''; return; }
+  syncSheet(r, p);
   A = analyze(r);
   const all = [...recs.values()].sort(byDate), many = new Set(all.map(x => x.center)).size > 1;
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
@@ -161,8 +162,10 @@ function hero(r) {
   const put = (el, v) => { if (document.activeElement !== el) el.value = v == null ? '' : N2.format(v); };
   put($('sale'), r.sale); put($('waste'), r.waste ?? A.wasteAuto);
   $('sale').classList.toggle('need', !A.sale);
-  $('wasteNote').innerHTML = r.waste == null ? 'Waste นี้คำนวณจากไฟล์ (Usage Quantity × ราคา) พิมพ์ทับได้ถ้ามียอดจริงจากระบบ'
-    : `จากไฟล์คำนวณได้ ${b2(A.wasteAuto)} <button type="button" id="wasteAuto">ใช้ยอดนี้</button>`;
+  const file = Math.round(A.wasteAuto * 100) / 100;
+  $('wasteNote').innerHTML = [...sheetNote(r, sheetOf(r)), r.waste == null ? 'Waste นี้คำนวณจากไฟล์ (Usage Quantity × ราคา) พิมพ์ทับได้ถ้ามียอดจริงจากระบบ'
+    : r.waste === file ? '' : `Waste จากไฟล์คำนวณได้ ${b2(file)} <button type="button" id="wasteAuto">ใช้ยอดนี้</button>`].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+  sheetForm();
   if (!$('targets').children.length) $('targets').innerHTML = Object.keys(COGS.TARGETS).map(k => `<label for="t-${k}">${NAME[k]}<input id="t-${k}" data-t="${k}" inputmode="decimal" autocomplete="off"></label>`).join('');
   document.querySelectorAll('[data-t]').forEach(e => { if (document.activeElement !== e) e.value = A.targets[e.dataset.t]; });
 }
@@ -291,6 +294,103 @@ function again(b, ask, act) {
   b.dataset.sure = 1; b.textContent = ask; b._s = setTimeout(() => { delete b.dataset.sure; b.textContent = o; }, 4000);
 }
 
+/* ---------- ยอดขายและ Waste จาก Google Sheet ---------- */
+// link = {id, tab} เก็บในเบราว์เซอร์นี้ ยอดที่พิมพ์เองมาก่อนเสมอ ยอดที่มาจากชีตติดป้าย auto และเปลี่ยนตามชีต
+const LINK = 'cogs-web:sheet', LB = { sale: 'ยอดขาย', waste: 'Waste' };
+let link = null, readSheet = null;
+const sheetAt = new Map();
+function setLink(v) {
+  link = v?.id && v?.tab ? { id: v.id, tab: v.tab } : null; sheetAt.clear(); readSheet = link && SALES.reader(link.id, SALES.web);
+  try { if (link) localStorage.setItem(LINK, JSON.stringify(link)); else localStorage.removeItem(LINK); } catch {}
+}
+function sheetFor(center, start, end) {
+  if (!link || !start || !end) return null;
+  const k = [center, start, end].join('|'), mine = readSheet; let s = sheetAt.get(k);
+  if (!s) {
+    sheetAt.set(k, s = { busy: true, center, end });
+    mine(link.tab, center, start, end).then(t => { s.t = t; }, e => { s.e = e; }).then(() => { s.busy = false; if (mine === readSheet) sheetDone(); });
+  }
+  return s;
+}
+const sheetOf = r => sheetFor(r.center, r.start, r.end), sheetPlan = (r, p) => sheetFor(r.center, COGS.addDays(r.end, 1), p.date);
+const fromSheet = (t, k) => !t?.ready || (k === 'waste' && t.blank) ? null : t[k];
+function fill(o, s) {
+  if (!s?.t) return false; // กำลังโหลดหรือดึงไม่ได้: คงยอดเดิมไว้
+  let changed = false;
+  for (const k of ['sale', 'waste']) {
+    const v = fromSheet(s.t, k), auto = !!o.auto?.[k];
+    if ((o[k] != null && !auto && o[k] !== v) || (o[k] ?? null) === v && auto === (v != null)) continue;
+    o[k] = v; o.auto = { ...o.auto, [k]: v == null ? 0 : 1 }; changed = true;
+  }
+  return changed;
+}
+function syncSheet(r, p) {
+  if (!link) return;
+  for (const x of recs.values()) if ((x === r || x.sale == null || x.auto?.sale) && fill(x, sheetOf(x))) store.saveRec(x.id);
+  if (p && fill(p, sheetPlan(r, p))) savePlans();
+}
+function sheetDone() {
+  const f = document.activeElement?.id, p = plans[cur];
+  if (p && !$('ptop').hidden) { syncSheet(rec(), p); planRefresh(); } else render();
+  if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true });
+  const el = document.activeElement, o = el?.id === 'sale' ? rec() : el?.id === 'pSale' ? p : null;
+  if (o?.auto?.sale && !el.value) el.value = N2.format(o.sale);
+}
+const dayRuns = a => a.reduce((o, d) => { const x = o.at(-1); if (x && COGS.addDays(x.end, 1) === d) x.end = d; else o.push({ start: d, end: d }); return o; }, []).map(x => span(x).replace(/ \d{4}$/, '')).join(', ');
+const SHEET_ERR = {
+  offline: () => 'ไม่มีอินเทอร์เน็ต ยังดึงยอดจากชีตไม่ได้',
+  tab: e => `ไม่พบแท็บ “${e.tab}” ในชีต ตรวจตัวย่อหน้าแท็บ`,
+  year: e => `แท็บ “${e.tab}” ในชีตเป็นของปีอื่น จึงไม่ดึงมาใช้`,
+  store: (e, s) => `ไม่มีแท็บไหนชื่อร้านตรงกับ ${s.center} (${e.stores.join(', ')}) ใส่เฉพาะตัวย่อของสาขานี้`,
+  closed: () => 'เปิดชีตไม่ได้ ตรวจว่าลิงก์ถูก และชีตแชร์แบบ “ทุกคนที่มีลิงก์” ดูได้',
+};
+function sheetNote(o, s) {
+  if (!link) return [];
+  const again = ' <button type="button" data-gs="again">ดึงใหม่</button>';
+  if (!s) return ['ไฟล์นี้ไม่มีช่วงวันที่ จึงดึงยอดจากชีตไม่ได้'];
+  if (s.busy) return ['กำลังดึงยอดจากชีต…'];
+  if (s.e) return [esc((SHEET_ERR[s.e.code] || SHEET_ERR.closed)(s.e, s)) + again];
+  const t = s.t, tab = esc(t.tabs.join(' + ')), out = [];
+  if (!t.ready) return [(t.last ? `ชีต ${tab} มียอดถึงวันที่ ${short(t.last)} ยังไม่ถึง ${short(s.end)} จึงยังไม่ใส่ให้` : `ชีต ${tab} ยังไม่มียอดขายของช่วงนี้`) + again];
+  const got = ['sale', 'waste'].filter(k => o.auto?.[k]);
+  if (got.length) out.push(`${got.map(k => LB[k]).join(' และ ')} จากชีต ${tab}${again}`);
+  for (const k of ['sale', 'waste']) { const v = fromSheet(t, k); if (v != null && !o.auto?.[k]) out.push(`${LB[k]} ในชีต ${tab} คือ ${b2(v)} <button type="button" data-gs="${k}">ใช้ยอดจากชีต</button>`); }
+  if (t.noSale.length) out.push(`ชีตไม่มียอดขายวันที่ ${dayRuns(t.noSale)}`);
+  if (t.noWaste.length) out.push(`ชีตยังไม่ลง Waste วันที่ ${dayRuns(t.noWaste)}`);
+  if (!t.mine && t.store) out.push(`ชื่อร้านในชีตคือ “${esc(t.store)}” ตรวจว่าเป็นสาขานี้`);
+  return out;
+}
+function sheetForm() {
+  const put = (el, v) => { if (document.activeElement !== el && !el.dataset.typed) el.value = v; };
+  $('gsSum').textContent = link ? `Google Sheet เชื่อมแล้ว (${link.tab})` : 'ดึงยอดขายกับ Waste จาก Google Sheet';
+  put($('gsUrl'), link ? `https://docs.google.com/spreadsheets/d/${link.id}/` : ''); put($('gsTab'), link?.tab || '');
+  $('gsOff').hidden = !link; $('gsGo').textContent = link ? 'บันทึกและดึงใหม่' : 'เชื่อมชีต';
+}
+const untyped = () => { for (const id of ['gsUrl', 'gsTab']) delete $(id).dataset.typed; };
+$('gsBox').addEventListener('input', e => { e.target.dataset.typed = 1; });
+$('gsGo').addEventListener('click', () => {
+  const id = SALES.linkId($('gsUrl').value), tab = SALES.codes($('gsTab').value).join(', ');
+  if (!id || !tab) { notice(id ? 'ใส่ตัวย่อหน้าแท็บก่อน เช่น ABC' : 'ลิงก์นี้ไม่ใช่ลิงก์ Google Sheet คัดลอกจากปุ่มแชร์ในชีตแล้ววางใหม่', true); return $(id ? 'gsTab' : 'gsUrl').focus(); }
+  untyped(); notice(''); setLink({ id, tab }); render();
+});
+$('gsOff').addEventListener('click', () => {
+  untyped(); setLink(null); for (const r of recs.values()) if (r.auto) { delete r.auto; store.saveRec(r.id); }
+  for (const p of Object.values(plans)) delete p.auto; savePlans(); render();
+});
+for (const id of ['inputs', 'pInputs']) $(id).addEventListener('click', e => {
+  const k = e.target.dataset.gs; if (!k) return;
+  if (k === 'again') setLink(link); else { const o = id === 'inputs' ? rec() : plans[cur]; o[k] = null; if (o.auto) o.auto[k] = 0; }
+  render();
+});
+// ลิงก์ตั้งค่า: …/#sheet=<รหัสชีต>&tab=ABC เปิดครั้งเดียวก็เชื่อมให้เลย
+function linkFromHash() {
+  const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('sheet')) return;
+  const id = SALES.linkId(q.get('sheet')), tab = SALES.codes(q.get('tab')).join(', ');
+  history.replaceState(null, '', location.pathname + location.search);
+  if (id && tab) { setLink({ id, tab }); notice(`เชื่อม Google Sheet แล้ว (แท็บ ${tab})\nเว็บจะใส่ยอดขายกับ Waste ตามวันที่ของไฟล์ให้เอง`); }
+  else notice('ลิงก์เชื่อมชีตไม่ครบ ต้องมีทั้งรหัสชีตและตัวย่อหน้าแท็บ', true);
+}
+
 /* ---------- แท็บ COG ล่วงหน้า ---------- */
 // plans[id ของรอบฐาน] = {date, sale, waste, count, recv, guess, file} เก็บในเบราว์เซอร์
 let plans = {}, pending = null, F = null, pMode = 'total', pView = 'all', pRows = [];
@@ -337,7 +437,7 @@ function planTop(r, p) {
   $('pDate').min = COGS.addDays(r.end, 1); put($('pDate'), p.date);
   put($('pSale'), p.sale == null ? '' : N2.format(p.sale)); put($('pWaste'), N2.format(F.dayRec.waste));
   $('pSaleL').textContent = `ยอดขาย ${dayS}`; $('pSale').classList.toggle('need', !p.sale);
-  $('pNote').textContent = (F.wasteGuess ? 'Waste ประเมินจากสัดส่วนของรอบฐาน พิมพ์ทับได้ถ้ามียอดจริง' : 'Waste ใช้ยอดที่พิมพ์ ลบออกเพื่อกลับไปใช้ค่าประเมิน') + ' · บันทึกไว้ในเบราว์เซอร์นี้';
+  $('pNote').innerHTML = [...sheetNote(p, sheetPlan(r, p)), (F.wasteGuess ? 'Waste ประเมินจากสัดส่วนของรอบฐาน พิมพ์ทับได้ถ้ามียอดจริง · ' : p.auto?.waste ? '' : 'Waste ใช้ยอดที่พิมพ์ ลบออกเพื่อกลับไปใช้ค่าเดิม · ') + 'บันทึกไว้ในเบราว์เซอร์นี้'].map(x => `<span>${x}</span>`).join('');
 
   $('pFix').hidden = !F.missing.length;
   $('pFixH').textContent = `${F.missing.length} รายการต้องใส่ Receive หรือนับซ้ำ`;
@@ -375,7 +475,7 @@ function planTable(p) {
 }
 // ระหว่างพิมพ์: เปลี่ยนเฉพาะตัวเลขในแถว ไม่สร้างตารางใหม่
 function planRefresh() {
-  const r = rec(), p = plans[cur]; F = COGS.forecast(r, p, cfg); planTop(r, p);
+  const r = rec(), p = plans[cur]; syncSheet(r, p); F = COGS.forecast(r, p, cfg); planTop(r, p);
   document.querySelectorAll('#plist tr[data-i]').forEach(tr => {
     const x = F.rows[tr.dataset.i], c = cells(x), t = tagOf(x, p), tag = tr.querySelector('.tag');
     tag.hidden = !t; tag.textContent = t;
@@ -387,8 +487,8 @@ function planRefresh() {
 $('pInputs').addEventListener('submit', e => e.preventDefault());
 $('pInputs').addEventListener('input', e => {
   const p = plans[cur], raw = e.target.value.trim(), v = COGS.num(raw);
-  if (e.target.id === 'pDate') { if (!raw || raw <= rec().end) return; p.date = raw; }
-  else p[e.target.id === 'pSale' ? 'sale' : 'waste'] = raw === '' || (e.target.id === 'pSale' && !(v > 0)) ? null : v;
+  if (e.target.id === 'pDate') { if (!raw || raw <= rec().end) return; p.date = raw; for (const k of ['sale', 'waste']) if (p.auto?.[k]) { p[k] = null; p.auto[k] = 0; } }
+  else { const k = e.target.id === 'pSale' ? 'sale' : 'waste'; p[k] = raw === '' || (k === 'sale' && !(v > 0)) ? null : v; if (p.auto) p.auto[k] = 0; }
   planRefresh();
 });
 $('pInputs').addEventListener('focusout', () => setTimeout(() => plans[cur] && !$('ptop').hidden && planTop(rec(), plans[cur])));
@@ -409,7 +509,7 @@ $('pMode').addEventListener('click', e => { if (e.target.dataset.m) { pMode = e.
 $('pView').addEventListener('click', e => { if (e.target.dataset.v) { pView = e.target.dataset.v; $('pq').value = ''; planTop(rec(), plans[cur]); planPick(); planTable(plans[cur]); } });
 for (const id of ['pq', 'pSort']) $(id).addEventListener('input', () => { planPick(); planTable(plans[cur]); });
 $('pDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อเอาไฟล์และ Receive ออก', () => { delete plans[cur]; savePlans(); notice(''); render(); scrollTo({ top: 0 }); }));
-addEventListener('hashchange', () => { render(); scrollTo({ top: 0 }); });
+addEventListener('hashchange', () => { linkFromHash(); render(); scrollTo({ top: 0 }); });
 document.querySelector('.tabs').addEventListener('click', () => notice(''));
 
 /* ---------- การกดและพิมพ์ ---------- */
@@ -432,7 +532,7 @@ const later = (path, fn) => { store.typing.add(path); clearTimeout(timers[path])
 $('inputs').addEventListener('input', e => {
   const el = e.target, raw = el.value.trim(), v = COGS.num(raw);
   if (el.id === 'sale' || el.id === 'waste') {
-    const r = rec(); r[el.id] = raw === '' ? null : v; if (el.id === 'sale' && !(v > 0)) r.sale = null;
+    const r = rec(); r[el.id] = raw === '' ? null : v; if (el.id === 'sale' && !(v > 0)) r.sale = null; if (r.auto) r.auto[el.id] = 0;
     const id = r.id; later('periods/' + id, () => store.saveRec(id));
   } else if (el.dataset.t) {
     if (raw === '' || !(v >= 0)) delete cfg.targets[el.dataset.t]; else cfg.targets[el.dataset.t] = v;
@@ -441,7 +541,7 @@ $('inputs').addEventListener('input', e => {
   render();
 });
 $('inputs').addEventListener('focusout', () => setTimeout(() => A && hero(rec())));
-$('inputs').addEventListener('click', e => { if (e.target.id === 'wasteAuto') { rec().waste = null; store.saveRec(cur); render(); } });
+$('inputs').addEventListener('click', e => { if (e.target.id === 'wasteAuto') { const r = rec(); r.waste = link ? Math.round(A.wasteAuto * 100) / 100 : null; if (r.auto) r.auto.waste = 0; store.saveRec(cur); render(); } });
 
 $('groups').addEventListener('change', e => {
   const k = e.target.dataset.g ?? e.target.dataset.gv, tr = e.target.closest('tr'); if (k == null) return;
@@ -488,6 +588,8 @@ addEventListener('claude:export', e => A && e.detail.setRows('#list', A.items.ma
 
 const boot = d => {
   try { const n = localStorage.getItem('cogs-web:rank'); if (['10', '20', '30', '0'].includes(n)) rankN = +n; } catch {}
+  try { setLink(JSON.parse(localStorage.getItem(LINK) || 'null')); } catch {}
+  linkFromHash();
   if (d?.cur) cur = d.cur; if (d?.scope) scope = d.scope; if (d?.sort) sort = d.sort;
   if (d?.q) $('q').value = d.q; if (d?.fv) $('fv').value = d.fv;
   store.start(() => { const f = document.activeElement?.id; render(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); });

@@ -134,6 +134,10 @@ select{cursor:pointer}select option{color:#fff;background:#0c271e}
 .inputs.three{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}.inputs input[type=date]{font-size:16px;text-align:left}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}
 .inputs summary::before{content:"▸"}.inputs [open]>summary::before{rotate:90deg}
+#wasteNote span,#pNote span{display:block}#wasteNote span+span,#pNote span+span{margin-top:6px}
+#gsBox{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:10px 14px;padding-bottom:12px}#gsBox p{grid-column:1/-1}
+#gsBox input{text-align:left;font-size:16px;font-weight:500;min-height:48px}.gsRow{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
+.inputs .btn{color:var(--ink);text-decoration:none;min-height:44px;padding:8px 18px;border:1px solid var(--rule);background:var(--fill)}
 #targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 20px;padding-bottom:8px}
 #targets label{grid-template-columns:1fr 88px;align-items:center}#targets input{font-size:16px;min-height:44px}
 #pMode{margin:4px 0 16px}
