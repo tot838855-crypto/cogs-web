@@ -48,6 +48,14 @@ p{margin:0 0 14px;max-width:70ch}
 select option{color:#0d2018;background:#fff}
 .btn{display:inline-flex;align-items:center;cursor:pointer;font-weight:500}
 .btn:hover,input:hover,select:hover{background:var(--fill2)}
+/* ---------- จังหวะกด (ตำแหน่งและขนาดมาจาก glass.js) ---------- */
+.btn,.drop,summary{position:relative}.btn,.drop,.seg button,.tabs a,summary{overflow:clip;isolation:isolate;-webkit-tap-highlight-color:transparent;touch-action:manipulation;--drip:light-dark(#0b3b2e38,#ffffff59)}
+.btn{user-select:none;-webkit-user-select:none}.main,.drop{--drip:#fffffff2}.dark,.seg [aria-pressed=true],.tabs [aria-current]{--drip:light-dark(#ffffff8c,#fffffff2)}
+.drip{position:absolute;z-index:-1;translate:-50% -50%;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,var(--drip),color-mix(in srgb,var(--drip) 55%,#fff0) 55%,#fff0);animation:drip .62s cubic-bezier(.15,.6,.3,1) both}
+@keyframes drip{0%{scale:.08;opacity:0}18%{opacity:1}100%{scale:1.15;opacity:0}}
+@keyframes rise{from{opacity:0;translate:0 -8px}}
+.btn.press{box-shadow:inset 0 3px 8px light-dark(#0b3b2e40,#0009),inset 0 -1px 0 light-dark(#fff,#ffffff4d)}
+.main.press,.drop.press{box-shadow:inset 0 3px 10px #b3630099,inset 0 -2px 0 #ffffffb3,0 2px 6px -4px #8a5200}.dark.press{box-shadow:inset 0 3px 10px #000a,inset 0 -1px 0 #ffffff59}
 .main,.dark{background:linear-gradient(170deg,#ffe08a,#ffc02a 55%,#ffcf57);border-color:#ffffff8c;color:#10231c;font-weight:600;padding-inline:20px;box-shadow:inset 0 1px 0 #fffc,inset 0 -6px 12px -8px #ff8a00a6,0 6px 16px -8px #b36b00}.main:hover{background:linear-gradient(170deg,#ffe9a8,#ffcf4f 55%,#ffdb7a)}
 .dark{background:linear-gradient(170deg,#23584599,#0b3b2ef2 60%),#0b3b2e;color:#fff;border-color:#ffffff47;box-shadow:inset 0 1px 0 #ffffff66,0 8px 18px -10px #000}.field .dark:hover{background:#17513f}
 :focus-visible,.bar:has(#file:focus-visible) .main,body:has(#file:focus-visible) .drop{outline:3px solid light-dark(#0b62a3,#a5d6f7);outline-offset:2px}
@@ -66,7 +74,9 @@ select option{color:#0d2018;background:#fff}
 .seg [aria-pressed=true],.tabs [aria-current]{color:light-dark(#fff,#10231c)}
 /* แผ่นที่ไหลไปใต้ปุ่มที่เลือก */
 .slides::before,:is(.seg,.tabs):not(.slides) :is([aria-pressed=true],[aria-current]){background:linear-gradient(170deg,light-dark(#2b6d57,#ffe08a),light-dark(#0b3b2e,#ffc02a) 60%);box-shadow:inset 0 1px 0 light-dark(#ffffff80,#fffc),0 4px 12px -4px light-dark(#0b3b2eb3,#000)}
-.slides::before{content:"";position:absolute;left:0;top:0;width:var(--w,0);height:var(--h,0);translate:var(--x,0) var(--y,0);border-radius:20px}
+.slides::before{content:"";position:absolute;left:var(--l,0);right:var(--e,100%);top:var(--y,0);height:var(--h,0);border-radius:20px}
+/* กดค้างบนปุ่มที่เลือกอยู่ แผ่นจะพองขึ้นรับนิ้ว */
+.slides:has(.press:is([aria-pressed=true],[aria-current]))::before{scale:1.04 1.1}
 .slides :is([aria-pressed=true],[aria-current]):hover{background:none}
 
 #notice{margin:12px var(--side) 0;padding:12px 24px;max-width:none;white-space:pre-line;font-weight:500;border-radius:24px}
@@ -108,7 +118,7 @@ select option{color:#0d2018;background:#fff}
 .inputs button{font:inherit;font-weight:600;color:light-dark(#0b5c41,#ffd566);background:none;border:0;padding:0;min-height:24px;text-decoration:underline;cursor:pointer}
 .inputs.three{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}.inputs input[type=date]{font-size:16px;text-align:left}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}
-.inputs summary::before{content:"▸"}.inputs [open]>summary::before{content:"▾"}
+.inputs summary::before{content:"▸"}.inputs [open]>summary::before{rotate:90deg}
 #targets{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 20px;padding-bottom:8px}
 #targets label{grid-template-columns:1fr 88px;align-items:center}#targets input{font-size:16px;min-height:44px}
 #pMode{margin:4px 0 16px}
@@ -154,7 +164,7 @@ main{display:grid;gap:22px;padding-block:22px}
 
 /* ---------- จุดที่ควรตรวจ ---------- */
 #checks details{border-top:1px solid var(--fieldRule)}#checks details:first-child{border:0}
-#checks summary{gap:20px;padding:12px 0;font-size:19px;font-weight:600}
+#checks summary{gap:20px;padding:12px 0;border-radius:16px;font-size:19px;font-weight:600}
 #checks summary b{font:500 44px/1.1 var(--head);min-width:1.7em}
 #checks summary span{flex:1}#checks summary small{display:block;font-size:16px;font-weight:400}
 #checks summary::after{content:"";flex:none;width:11px;height:11px;border:solid currentColor;border-width:0 3px 3px 0;rotate:45deg;margin:0 6px 6px}
@@ -239,5 +249,10 @@ table#plist th{padding:12px 10px;vertical-align:middle;line-height:1.25}table#pl
 /* ผู้ที่ตั้งเครื่องให้ลดความโปร่งใส หรือเบราว์เซอร์ที่เบลอภาพข้างหลังไม่ได้ ใช้แผ่นทึบ */
 @media(prefers-reduced-transparency:reduce){:root{--g1:light-dark(#fffffff7,#12291f);--g2:light-dark(#fffffff2,#12291f);--amber1:light-dark(#ffd35a,#5a400c);--amber2:light-dark(#ffc83d,#5a400c)}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){:root{--g1:light-dark(#fffffff2,#12291f);--g2:light-dark(#ffffffe6,#12291f)}}
-@media(prefers-reduced-motion:no-preference){.arc{transition:stroke-dasharray .5s,stroke-dashoffset .5s}.tick{transition:transform .5s}.btn,.drop,.sw,.sw::after{transition:.15s}.btn:active,.drop:active{scale:.97}
-  .flow::before{transition:translate .38s cubic-bezier(.3,1.35,.5,1),width .38s cubic-bezier(.3,1.35,.5,1)}}
+@media(prefers-reduced-motion:no-preference){.arc{transition:stroke-dasharray .5s,stroke-dashoffset .5s}.tick{transition:transform .5s}.btn,.drop,.seg button,.tabs a,.inputs button,summary{transition:scale .11s cubic-bezier(.3,.7,.4,1),background-color .2s,box-shadow .16s,color .22s}.press{scale:var(--sx,1) var(--sy,1)}
+  .slides::before{transition:scale .18s cubic-bezier(.3,1.6,.5,1)}
+  .flow::before{transition:right .24s cubic-bezier(.2,.75,.3,1),left .5s cubic-bezier(.34,1.3,.5,1),scale .18s}
+  .flow.back::before{transition:left .24s cubic-bezier(.2,.75,.3,1),right .5s cubic-bezier(.34,1.3,.5,1),scale .18s}
+  .sw,.sw::after{transition:.2s}.sw:active::after{width:28px}.sw:checked:active::after{left:15px}
+  #checks summary::after,.inputs summary::before{transition:rotate .42s cubic-bezier(.34,1.5,.5,1),margin .3s}#checks [open]>ul,.inputs [open]>#targets{animation:rise .34s cubic-bezier(.2,.8,.3,1)}
+  :is(#list,#plist) th button:active{background:#ffffff33}}
