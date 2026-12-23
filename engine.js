@@ -142,12 +142,14 @@ const COGS = (() => {
   }
 
   // กลุ่มที่ไม่เคยเจอ: นับเป็นวัตถุดิบและนับใน Variance ไว้ก่อน แล้วแจ้งให้ผู้ใช้ตรวจ
-  function rule(group, cfg) {
-    const k = text(group).toLowerCase(), own = cfg?.groups?.[k];
+  // cfg.items[ชื่อ Item] = {bucket: 'food' | 'paper' | 'none', inVar} ตั้งราย Item ได้ และชนะค่าของกลุ่ม
+  const itemKey = s => text(s).toLowerCase();
+  function rule(group, cfg, item) {
+    const k = text(group).toLowerCase(), own = cfg?.groups?.[k], mine = item == null ? null : cfg?.items?.[itemKey(item)];
     const base = /packag|paper|บรรจุ/.test(k) ? { bucket: 'paper', inVar: true }
       : /clean|supplies used|ทำความสะอาด/.test(k) ? { bucket: 'food', inVar: false }
       : { bucket: 'food', inVar: true };
-    return { ...base, ...own, isNew: !KNOWN.includes(k) && !own };
+    return { ...base, ...own, ...mine, isNew: !KNOWN.includes(k) && !own, set: !!mine };
   }
 
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
@@ -158,17 +160,16 @@ const COGS = (() => {
     // จำนวนวันในรายงาน นับทั้งวันแรกและวันสุดท้าย
     const d = rec.start && rec.end ? Math.round((Date.parse(rec.end) - Date.parse(rec.start)) / 864e5) + 1 : 0, days = d > 0 ? d : null;
     const items = rec.items.map(i => {
-      const ru = rule(i.group, cfg), varB = i.price * i.vari, theoB = i.theo * i.price;
+      const ru = rule(i.group, cfg, i.item), varB = i.price * i.vari, theoB = i.theo * i.price;
       return { ...i, ...ru, varB, theoB, useB: varB + theoB, wasteB: i.usage * i.price, day: days ? i.actual / days : null,
         // ของคงเหลือพอใช้อีกกี่วัน: คิดได้เฉพาะ Item ที่มีการใช้
         left: days && i.actual > 0 ? Math.max(0, i.close) / (i.actual / days) : null,
         noRecipe: i.theo === 0 && i.actual !== 0, fresh: seen.size > 0 && !seen.has(i.item) };
     });
     const inVar = items.filter(i => i.inVar);
-    const paper = sum(items.filter(i => i.bucket === 'paper'), i => i.useB);
-    const total = sum(items, i => i.useB);
+    const useOf = b => sum(items.filter(i => i.bucket === b), i => i.useB), food = useOf('food'), paper = useOf('paper');
     const wasteAuto = sum(items, i => i.wasteB);
-    const baht = { food: total - paper, paper, total, waste: rec.waste ?? wasteAuto, variance: sum(inVar, i => i.varB) };
+    const baht = { food, paper, total: food + paper, waste: rec.waste ?? wasteAuto, variance: sum(inVar, i => i.varB) };
     const sale = rec.sale > 0 ? rec.sale : null;
     const lines = Object.keys(TARGETS).map(k => {
       const pct = sale ? baht[k] / sale * 100 : null, target = targets[k];
@@ -181,9 +182,11 @@ const COGS = (() => {
 
     const gm = new Map();
     for (const i of items) {
-      if (!gm.has(i.group)) gm.set(i.group, { group: i.group, bucket: i.bucket, inVar: i.inVar, isNew: i.isNew, n: 0, useB: 0, theoB: 0, varB: 0 });
-      const g = gm.get(i.group); g.n++; g.useB += i.useB; g.theoB += i.theoB; g.varB += i.varB;
+      if (!gm.has(i.group)) { const { bucket, inVar, isNew } = rule(i.group, cfg); gm.set(i.group, { group: i.group, bucket, inVar, isNew, n: 0, own: 0, useB: 0, theoB: 0, varB: 0, varIn: 0 }); }
+      // Item ที่ตั้งแยกไว้ไม่นับใน COG จะไม่อยู่ในยอดใช้จริงของกลุ่ม ยอดของทุกกลุ่มจึงรวมได้เท่ากับ COG
+      const g = gm.get(i.group); g.n++; if (i.set) g.own++; if (i.bucket !== 'none') g.useB += i.useB; g.theoB += i.theoB; g.varB += i.varB; if (i.inVar) { g.varIn += i.varB; g.counted = true; }
     }
+    for (const g of gm.values()) if (g.counted) g.varB = g.varIn;
     const groups = [...gm.values()].sort((a, b) => b.useB - a.useB);
     const noRecipe = inVar.filter(i => i.noRecipe);
     const count = new Map(); items.forEach(i => count.set(i.group + '|' + i.item, (count.get(i.group + '|' + i.item) || 0) + 1));
@@ -280,16 +283,16 @@ const COGS = (() => {
       items: rows.map(r => { const b = r.base || { open: 0, recv: 0, trans: 0, prod: 0, actual: 0, theo: 0, usage: 0, vari: 0 };
         return { group: r.group, item: r.item, unit: r.unit, price: r.price, open: b.open, recv: b.recv + r.recv, trans: b.trans, prod: b.prod, actual: b.actual + r.actual, theo: b.theo + r.theo, usage: b.usage, close: r.close, vari: b.vari + r.actual - r.theo }; }) };
     const day = analyze(dayRec, cfg), total = analyze(sumRec, cfg);
-    rows.forEach((r, n) => { r.useB = day.items[n].useB; r.varB = day.items[n].varB; r.noRecipe = r.base ? r.base.theo === 0 && r.base.actual !== 0 : true; });
+    rows.forEach((r, n) => { r.bucket = day.items[n].bucket; r.useB = day.items[n].useB; r.varB = day.items[n].varB; r.noRecipe = r.base ? r.base.theo === 0 && r.base.actual !== 0 : true; });
     // ถ้ายังไม่ใส่ Receive ต้นทุนจะต่ำกว่าจริง: ส่วนที่ขาดประเมินจากอัตราการใช้ของรอบฐาน
     const missing = rows.filter(r => r.flag === 'recv');
     return { rows, day, total, now: analyze(base, cfg), start, days, bySale, matched, wasteGuess: plan.waste == null,
-      missing, missingB: sum(missing, r => (r.avg - r.actual) * r.price), dayRec, sumRec };
+      missing, missingB: sum(missing.filter(r => r.bucket !== 'none'), r => (r.avg - r.actual) * r.price), dayRec, sumRec };
   }
 
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, forecast, addDays, analyze, rule, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, forecast, addDays, analyze, rule, itemKey, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;

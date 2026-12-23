@@ -35,13 +35,19 @@ const COGS_XLSX = (() => {
     const n = a.items.length + 5;
     put('U5', rec.waste != null ? rec.waste : { formula: `SUMPRODUCT(K6:K${n},D6:D${n})`, result: a.wasteAuto }, '#,##0.00');
     label('T7', 'Actual Bath'); label('U7', ''); label('V7', 'Actual%'); label('W7', 'Target');
-    [['Cog (Food)', 'food', 'SUM(P:P)-U9'], ['Paper', 'paper', byGroup(a.groups.filter(g => g.bucket === 'paper'), 'P')], ['Cog', 'total', 'U8+U9'],
-      ['Waste', 'waste', 'U5'], ['Variance', 'variance', byGroup(a.groups.filter(g => g.inVar), 'N')]].forEach(([t, k, formula], i) => {
+    // Item ที่ตั้งแยกจากกลุ่ม: บวกหรือหักทีละแถวต่อท้ายสูตรของกลุ่ม
+    const g4 = new Map(a.groups.map(g => [g.group, g]));
+    const fix = (col, now, was) => a.items.map((it, k) => { const x = now(it), y = was(g4.get(it.group)); return x === y ? '' : `${x ? '+' : '-'}${col}${k + 6}`; }).join('');
+    [['Cog (Food)', 'food', 'SUM(P:P)-U9' + fix('P', i => i.bucket !== 'none', () => true)], ['Paper', 'paper', byGroup(a.groups.filter(g => g.bucket === 'paper'), 'P') + fix('P', i => i.bucket === 'paper', g => g.bucket === 'paper')], ['Cog', 'total', 'U8+U9'],
+      ['Waste', 'waste', 'U5'], ['Variance', 'variance', byGroup(a.groups.filter(g => g.inVar), 'N') + fix('N', i => i.inVar, g => g.inVar)]].forEach(([t, k, formula], i) => {
       const r = 8 + i;
       label('T' + r, t); put('U' + r, { formula, result: L[k].baht }, '#,##0.00');
       put('V' + r, { formula: `IF(U$4>0,U${r}/U$4,"")`, result: L[k].pct == null ? '' : L[k].pct / 100 }, '0.00%');
       put('W' + r, L[k].target / 100, '0.0%');
     });
+    const own = a.items.filter(i => i.set);
+    if (own.length) { label('T16', 'ปรับราย Item'); label('U16', 'Variance'); label('V16', 'Item'); }
+    own.forEach((i, k) => { put('T' + (17 + k), { food: 'Cog (Food)', paper: 'Paper', none: 'ไม่นับ' }[i.bucket]); put('U' + (17 + k), i.inVar ? 'รวม' : 'ไม่รวม'); put('V' + (17 + k), i.item); });
     [20, 44, 18, ...Array(10).fill(12), 13, 13, 13, 13, 13, 3, 14, 15, 11, 10].forEach((w, i) => ws.getColumn(i + 1).width = w);
   }
 

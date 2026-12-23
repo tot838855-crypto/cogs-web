@@ -111,3 +111,10 @@ test('รายงานปกติไม่ถูกอ่านเป็น�
   assert.equal(COGS.parseCount(base()), null);
   assert.equal(COGS.parseBook([{ name: 's', rows: COUNT() }], 'f').records.length, 0);
 });
+
+test('ปรับราย Item: ค่าราย Item ชนะค่าของกลุ่ม', () => {
+  assert.deepEqual(baht(run(base(), { items: { ไก่: { bucket: 'none', inVar: false } } })), { food: 180, paper: 250, total: 430, waste: 0, variance: 80 });
+  const a = run(base(), { items: { สติกเกอร์: { bucket: 'food' } } });
+  assert.deepEqual(baht(a), { food: 1430, paper: 200, total: 1630, waste: 0, variance: 280 });
+  assert.equal(a.items.filter(i => i.set).length, 1); assert.equal(a.groups.reduce((t, g) => t + g.useB, 0), 1630);
+});

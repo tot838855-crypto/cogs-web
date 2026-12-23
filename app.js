@@ -12,7 +12,7 @@ const SUB = { food: ['Food', 'วัตถุดิบ'], paper: ['Paper', 'บ�
 const NAME = { food: 'Food (วัตถุดิบ)', paper: 'Paper (บรรจุภัณฑ์)', total: 'COG รวม', waste: 'Waste (ของเสีย)', variance: 'Variance' };
 
 const recs = new Map();
-let cfg = { targets: {}, groups: {} };
+let cfg = { targets: {}, groups: {}, items: {} };
 let cur = null, rankN = 10, scope = 'recipe', sort = { k: null, dir: 1 }, A = null, downloads = null;
 
 function span(r) {
@@ -32,7 +32,7 @@ const store = {
   held(p) { return this.dirty.has(p) || this.typing.has(p); },
   say(t) { $('saved').textContent = t; },
   readLocal() {
-    try { const d = JSON.parse(localStorage.getItem('cogs-web:v1') || 'null'); if (d) { d.recs.forEach(r => recs.set(r.id, COGS.unpack(r))); cfg = { targets: {}, groups: {}, ...d.cfg }; } } catch {}
+    try { const d = JSON.parse(localStorage.getItem('cogs-web:v1') || 'null'); if (d) { d.recs.forEach(r => recs.set(r.id, COGS.unpack(r))); cfg = { targets: {}, groups: {}, items: {}, ...d.cfg }; } } catch {}
   },
   writeLocal() {
     try { localStorage.setItem('cogs-web:v1', JSON.stringify({ recs: [...recs.values()].map(COGS.pack), cfg })); this.say('บันทึกไว้ในเบราว์เซอร์นี้'); }
@@ -77,7 +77,7 @@ const store = {
       done();
     }, fail);
     use.doc('config/main').onSnapshot(s => {
-      if (s.exists && !this.held('config/main') && !this.waiting.has('config/main')) { const d = s.data(); cfg = { targets: { ...d.targets }, groups: { ...d.groups } }; }
+      if (s.exists && !this.held('config/main') && !this.waiting.has('config/main')) { const d = s.data(); cfg = { targets: { ...d.targets }, groups: { ...d.groups }, items: { ...d.items } }; }
       if (!s.metadata.fromCache) { gotC = true; check(); }
       done();
     }, fail);
@@ -145,12 +145,13 @@ function render() {
   const all = [...recs.values()].sort(byDate), many = new Set(all.map(x => x.center)).size > 1;
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
   if (plan) { $('loading').textContent = ''; if (p) planPage(r, p); return; }
+  if ($('adj').open) { adjWas = COGS.analyze(r, { ...cfg, items: {} }); adjSum(); }
   hero(r); summary(r); tops(); checks(); groups(); filters(); list(); compare(all.filter(x => x.center === r.center));
 }
 
 function hero(r) {
   const t = A.line.total, v = A.line.variance;
-  $('where').textContent = [r.center, span(r), `${r.items.length} รายการ`].filter(Boolean).join(' · ');
+  $('where').textContent = [r.center, span(r), `${r.items.length} รายการ`, ownText(A)].filter(Boolean).join(' · ');
   $('headline').innerHTML = (t.pct == null ? [`ต้นทุนรวม ${b0(t.baht)} บาท`, 'ใส่ยอดขายเพื่อดูเป็น %']
     : [`COG ${pc(t.pct)}`, t.over ? `เกินเป้า ${N2.format(t.pct - t.target)} จุด` : `อยู่ในเป้า ${t.target}%`]).map(x => `<span class="nb">${x}</span>`).join(' ');
   $('lead').textContent = [
@@ -196,14 +197,16 @@ const linesHTML = lines => lines.map(l => {
 // ตารางหน้าตาเดียวกับช่องสรุปใน Google Sheet ชื่อแถวตรงกับไฟล์ Excel ที่ดาวน์โหลด
 const ROW = { food: 'Cog (Food)', paper: 'Paper', total: 'Cog', waste: 'Waste', variance: 'Variance' };
 function summary(r) {
-  $('sumNote').textContent = [r.center, span(r)].filter(Boolean).join(' · ');
+  $('sumNote').textContent = [r.center, span(r), ownText(A)].filter(Boolean).join(' · ');
   $('sumSale').textContent = A.sale ? b2(A.sale) : 'ยังไม่ใส่';
   $('sum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th><th scope="col">Actual Bath</th><th scope="col">Actual%</th><th scope="col">Target</th></tr></thead><tbody>${A.lines.map(l =>
     `<tr><th scope="row">${ROW[l.key]}</th><td>${b2(l.baht)}</td><td>${pc(l.pct)}</td><td>${l.target}%</td></tr>`).join('')}</tbody>`;
 }
 
+const owned = a => a.items.filter(i => i.set).length, ownText = a => owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '';
 const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
 function tops() {
+  $('adjOpen').textContent = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง';
   const pool = A.items.filter(i => i.inVar && Math.abs(i.varB) >= .005 && (scope === 'all' || !i.noRecipe));
   const over = pool.filter(i => i.varB > 0).sort((a, b) => b.varB - a.varB), under = pool.filter(i => i.varB < 0).sort((a, b) => a.varB - b.varB);
   const max = Math.max(1, ...pool.map(i => Math.abs(i.varB))), tot = a => a.reduce((t, i) => t + i.varB, 0);
@@ -244,10 +247,10 @@ function groups() {
   const max = Math.max(1, ...A.groups.map(g => g.useB)), p = v => A.sale ? pc(v / A.sale * 100) : '–', T = A.line;
   $('groups').innerHTML = `<thead><tr><th class="l">กลุ่ม</th><th class="l">ประเภท</th><th>นับใน Variance</th><th>Item</th><th>ใช้จริง (บาท)</th><th>% ยอดขาย</th><th>ตามสูตร (บาท)</th><th>Variance (บาท)</th></tr></thead><tbody>${A.groups.map((g, i) => {
     const k = esc(g.group.toLowerCase());
-    return `<tr${g.useB || g.varB ? '' : ' class="idle"'}><td class="l">${esc(g.group)}${g.isNew ? '<span class="tag">กลุ่มใหม่</span>' : ''}</td>
+    return `<tr${g.useB || g.varB ? '' : ' class="idle"'}><td class="l">${esc(g.group)}${g.isNew ? '<span class="tag">กลุ่มใหม่</span>' : ''}${g.own ? `<span class="tag">ปรับราย Item ${g.own}</span>` : ''}</td>
     <td class="l"><select id="gb${i}" data-g="${k}" aria-label="ประเภทของ ${esc(g.group)}"><option value="food"${g.bucket === 'food' ? ' selected' : ''}>Food</option><option value="paper"${g.bucket === 'paper' ? ' selected' : ''}>Paper</option></select></td>
     <td><input type="checkbox" class="sw" id="gv${i}" data-gv="${k}"${g.inVar ? ' checked' : ''} aria-label="นับ ${esc(g.group)} ใน Variance"></td><td>${g.n}</td>
-    <td><span class="cell"><span>${b2(g.useB)}</span><i class="${g.bucket}" style="width:${Math.max(0, g.useB) / max * 100}%"></i></span></td><td>${p(g.useB)}</td><td>${b2(g.theoB)}</td><td class="${g.inVar && Math.abs(g.varB) >= 1 ? g.varB > 0 ? 'o' : 'u' : 'none'}">${b2(g.varB)}</td></tr>`;
+    <td><span class="cell"><span>${b2(g.useB)}</span><i class="${g.bucket}" style="width:${Math.max(0, g.useB) / max * 100}%"></i></span></td><td>${p(g.useB)}</td><td>${b2(g.theoB)}</td><td class="${g.counted && Math.abs(g.varB) >= 1 ? g.varB > 0 ? 'o' : 'u' : 'none'}">${b2(g.varB)}</td></tr>`;
   }).join('')}</tbody><tfoot><tr><td class="l">รวม</td><td></td><td></td><td>${A.items.length}</td><td><span class="cell"><span>${b2(T.total.baht)}</span></span></td><td>${p(T.total.baht)}</td><td>${b2(A.items.reduce((t, i) => t + i.theoB, 0))}</td><td>${b2(T.variance.baht)}</td></tr></tfoot>`;
 }
 
@@ -435,7 +438,7 @@ function planPage(r, p) {
 }
 function planTop(r, p) {
   const S = F[pMode], t = S.line.total, last = F.now.line.total, d = short(p.date), days = F.days > 1 ? span({ start: F.start, end: p.date }) : one(p.date), dayS = F.days > 1 ? days.replace(/ \d{4}$/, '') : d;
-  $('pWhere').textContent = `${r.center} · ฐาน ${span(r)} · นับ ${one(p.date)}`;
+  $('pWhere').textContent = [r.center, `ฐาน ${span(r)}`, `นับ ${one(p.date)}`, ownText(F.total)].filter(Boolean).join(' · ');
   const [m1, m2] = $('pMode').children; m1.textContent = `สะสม ${span({ start: r.start, end: p.date })}`; m2.textContent = `เฉพาะ ${days}`;
   for (const b of [m1, m2]) b.setAttribute('aria-pressed', b.dataset.m === pMode);
   $('pHead').innerHTML = (t.pct == null ? [`ใช้ของไป ${b0(F.day.line.total.baht)} บาท`, r.sale ? 'ใส่ยอดขายเพื่อดูเป็น %' : 'รอบฐานยังไม่มียอดขาย']
@@ -560,6 +563,47 @@ $('groups').addEventListener('change', e => {
   cfg.groups[k] = { bucket: tr.querySelector('select').value, inVar: tr.querySelector('input').checked };
   store.saveCfg(); const id = e.target.id; render(); $(id)?.focus({ preventScroll: true });
 });
+
+/* ---------- ปรับแต่งราย Item ---------- */
+let adj = [], adjWas = null; // adj = แถวที่แสดง เรียงตอนกรองเท่านั้น แถวจะได้ไม่สลับที่ระหว่างกด
+const BUCKET = [['food', 'Food'], ['paper', 'Paper'], ['none', 'ไม่นับ']];
+function adjSum() {
+  const cell = (k, t) => { const l = A.line[k], w = adjWas.line[k], v = x => x.pct == null ? b0(x.baht) : pc(x.pct);
+    return `<div class="${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>${t}</span><b>${v(l)}</b><small>${v(l) === v(w) && Math.abs(l.baht - w.baht) < .5 ? `${b0(l.baht)} บาท` : `เดิม ${v(w)}`}</small></div>`; };
+  $('adjSum').innerHTML = cell('food', 'Food') + cell('paper', 'Paper') + cell('total', 'COG') + cell('variance', 'Variance');
+  $('adjN').textContent = `เฉพาะที่ปรับแล้ว (${owned(A)})`; $('adjReset').hidden = !Object.keys(cfg.items).length;
+}
+const adjState = i => `<small>ใช้ ${b0(i.useB)}</small><div class="p3" role="group" aria-label="${esc(i.item)} นับใน">${BUCKET.map(([b, t]) => `<button type="button" data-b="${b}" aria-pressed="${i.bucket === b}">${t}</button>`).join('')}</div>`;
+function adjRows() {
+  const q = $('adjQ').value.trim().toLowerCase(), g = $('adjG').value, only = $('adjOnly').checked;
+  adj = A.items.map((i, n) => n).filter(n => { const i = A.items[n]; return (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && (!only || i.set); })
+    .sort((a, b) => Math.abs(A.items[b].varB) - Math.abs(A.items[a].varB) || A.items[b].useB - A.items[a].useB);
+  $('adjList').innerHTML = adj.map(n => { const i = A.items[n];
+    return `<div class="ai${i.set ? ' set' : ''}" data-i="${n}"><div class="nm"><b>${esc(i.item)}</b><small>${esc(i.group)}<span class="tag">ปรับแล้ว</span></small></div><div class="use">${adjState(i)}</div>
+      <label class="var"><small>Var. ${b0(i.varB)}</small><input type="checkbox" class="sw" id="av${n}"${i.inVar ? ' checked' : ''} aria-label="รวม ${esc(i.item)} ใน Variance"></label></div>`; }).join('') || `<p class="none">${only ? 'ยังไม่ได้ปรับ Item ไหน' : 'ไม่พบรายการ'}</p>`;
+}
+// เก็บเฉพาะค่าที่ต่างจากกลุ่ม กดกลับเป็นค่าเดิมแล้วรายการนั้นหายจาก "ปรับแล้ว" เอง
+function setItem(i, field, v) {
+  const k = COGS.itemKey(i.item), own = { ...cfg.items[k] };
+  if (COGS.rule(i.group, cfg)[field] === v) delete own[field]; else own[field] = v;
+  if (Object.keys(own).length) cfg.items[k] = own; else delete cfg.items[k];
+  store.saveCfg(); A = analyze(rec()); adjSum();
+  document.querySelectorAll('#adjList .ai').forEach(e => { const x = A.items[e.dataset.i]; e.classList.toggle('set', x.set);
+    e.querySelectorAll('[data-b]').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === x.bucket)); e.querySelector('.sw').checked = x.inVar; });
+}
+$('adjOpen').addEventListener('click', () => {
+  adjWas = COGS.analyze(rec(), { ...cfg, items: {} }); $('adjQ').value = ''; $('adjOnly').checked = false;
+  $('adjG').innerHTML = $('fg').innerHTML; $('adjG').value = ''; adjSum(); adjRows();
+  $('adj').showModal(); $('adj').querySelector('.adjBody').scrollTop = 0; $('adj').querySelector('.adjBody').focus();
+});
+$('adjList').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setItem(A.items[b.closest('.ai').dataset.i], 'bucket', b.dataset.b); });
+$('adjList').addEventListener('change', e => { if (e.target.matches('.sw')) setItem(A.items[e.target.closest('.ai').dataset.i], 'inVar', e.target.checked); });
+$('adjQ').addEventListener('input', adjRows); $('adjG').addEventListener('change', adjRows); $('adjOnly').addEventListener('change', adjRows);
+$('adjReset').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อคืนค่าเดิม', () => { cfg.items = {}; store.saveCfg(); A = analyze(rec()); adjSum(); adjRows(); }));
+$('adjDone').addEventListener('click', () => $('adj').close());
+$('adj').addEventListener('click', e => { if (e.target === e.currentTarget) e.target.close(); }); // แตะนอกหน้าต่าง
+$('adj').addEventListener('close', render);
+
 $('scope').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; tops(); } });
 $('rank').addEventListener('click', e => { if (e.target.dataset.n) { rankN = +e.target.dataset.n; try { localStorage.setItem('cogs-web:rank', rankN); } catch {} tops(); } });
 $('checks').addEventListener('toggle', e => { const c = e.target.dataset.c; if (c) opened[e.target.open ? 'add' : 'delete'](c); }, true);
@@ -575,7 +619,7 @@ const flash = (b, t) => { const o = b.dataset.o ??= b.textContent; b.textContent
 $('copy').addEventListener('click', async e => {
   const r = rec(), b = e.currentTarget;
   const over = A.items.filter(i => i.inVar && !i.noRecipe && i.varB > 0).sort((x, y) => y.varB - x.varB).slice(0, 5);
-  const t = [`COGS ${r.center} ${span(r)}`, `Sale ${A.sale ? b2(A.sale) : 'ยังไม่ใส่'}`,
+  const t = [`COGS ${r.center} ${span(r)}${owned(A) ? ` (${ownText(A)})` : ''}`, `Sale ${A.sale ? b2(A.sale) : 'ยังไม่ใส่'}`,
     ...A.lines.map(l => `${NAME[l.key]}: ${b2(l.baht)}${l.pct == null ? '' : ` = ${pc(l.pct)} (เป้า ${l.target}%)${l.over ? ' เกินเป้า' : ''}`}`),
     ...(over.length ? ['', 'ของหายมากสุด', ...over.map((i, n) => `${n + 1}. ${i.item} +${b0(i.varB)} บาท`)] : [])].join('\n');
   try { await navigator.clipboard.writeText(t); flash(b, 'คัดลอกแล้ว'); } catch { flash(b, 'คัดลอกไม่ได้'); }
