@@ -45,6 +45,7 @@ const COGS_XLSX = (() => {
       put('V' + r, { formula: `IF(U$4>0,U${r}/U$4,"")`, result: L[k].pct == null ? '' : L[k].pct / 100 }, '0.00%');
       put('W' + r, L[k].target / 100, '0.0%');
     });
+    if (a.draft) put('T14', 'ฉบับร่าง ค่าปรับแต่งยังไม่ตรงกับสาขาอื่น');
     const own = a.items.filter(i => i.set);
     if (own.length) { label('T16', 'ปรับราย Item'); label('U16', 'Variance'); label('V16', 'Item'); }
     own.forEach((i, k) => { put('T' + (17 + k), { food: 'Cog (Food)', paper: 'Paper', none: 'ไม่นับ' }[i.bucket]); put('U' + (17 + k), i.inVar ? 'รวม' : 'ไม่รวม'); put('V' + (17 + k), i.item); });

@@ -24,7 +24,41 @@ function span(r) {
 const byDate = (a, b) => (b.end || '').localeCompare(a.end || '') || (a.start || '').localeCompare(b.start || '') || a.center.localeCompare(b.center);
 const rec = () => recs.get(cur);
 // "Item ใหม่" = ไม่เคยอยู่ในรอบอื่นของสาขาเดียวกันที่จบก่อนรอบนี้
-const analyze = r => COGS.analyze(r, cfg, [...recs.values()].filter(o => o.id !== r.id && o.center === r.center && (o.end || '') < (r.end || '')));
+const analyze = r => Object.assign(COGS.analyze(r, cfg, [...recs.values()].filter(o => o.id !== r.id && o.center === r.center && (o.end || '') < (r.end || ''))), { draft: isDraft() });
+
+/* ---------- ค่ากลางของทุกสาขา ---------- */
+// settings.json = ประเภทและ Variance ที่ทุกเครื่องใช้ร่วมกัน ค่าที่แก้ในเครื่องเป็นฉบับร่าง และหายไปเมื่อค่ากลางเปลี่ยน
+const SHARE = 'cogs-web:shared', WEB = /^https?:$/.test(location.protocol) && !window.claude;
+let shared = null, sharedAt = 0, sharedBad = false; // null = ยังไม่รู้ค่ากลาง
+const clone = x => JSON.parse(JSON.stringify(x));
+function tidy(x) { // เหลือเฉพาะค่าที่ใช้ได้และต่างจากค่าตั้งต้น เรียงชื่อเสมอ จึงเทียบกันตรง ๆ ได้
+  const all = (m, keep) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => { const o = {}; if (['food', 'paper', 'none'].includes(v?.bucket)) o.bucket = v.bucket; if (typeof v?.inVar === 'boolean') o.inVar = v.inVar; return [COGS.itemKey(k), o]; })
+    .filter(([k, v]) => Object.keys(v).length && keep(k, v)).sort(([a], [b]) => a < b ? -1 : 1));
+  return { groups: all(x?.groups, (k, v) => { const d = COGS.rule(k, {}); return d.isNew || ('bucket' in v && v.bucket !== d.bucket) || ('inVar' in v && v.inVar !== d.inVar); }), items: all(x?.items, () => true) };
+}
+const sameAs = x => JSON.stringify(tidy(x));
+const isDraft = () => !!shared && sameAs(cfg) !== sameAs(shared);
+// คืนค่า true ถ้าตัวเลขของเครื่องนี้เปลี่ยน
+function adopt(x) {
+  shared = tidy(x); sharedBad = false; const k = sameAs(shared); if (cfg.base === k) return false;
+  const moved = sameAs(cfg) !== k, own = moved && cfg.base === undefined;
+  if (own) try { localStorage.setItem('cogs-web:own-before', JSON.stringify({ groups: cfg.groups, items: cfg.items })); } catch {} // ค่าที่เครื่องนี้เคยปรับเอง เก็บสำเนาไว้
+  cfg.base = k; cfg.groups = clone(shared.groups); cfg.items = clone(shared.items); store.saveCfg();
+  if (moved && recs.size) notice('ใช้ค่ากลางล่าสุดของทุกสาขาแล้ว ค่าที่ปรับไว้ในเครื่องนี้ถูกแทนที่');
+  return moved;
+}
+const sharedKept = () => { try { return JSON.parse(localStorage.getItem(SHARE) || 'null'); } catch { return null; } };
+async function loadShared() {
+  if (!WEB) return; sharedAt = Date.now();
+  try {
+    const r = await fetch('settings.json', { cache: 'no-cache' }), x = r.ok ? await r.json() : null;
+    if (!x || typeof x.items !== 'object' || typeof x.groups !== 'object') throw 0;
+    if ($('adj').open) { sharedAt = 0; return; } // กำลังแก้อยู่ ค่อยโหลดใหม่ตอนปิดหน้าต่าง
+    try { localStorage.setItem(SHARE, JSON.stringify(x)); } catch {}
+    const first = !shared || sharedBad, was = isDraft(), moved = adopt(x); if (moved || first || was !== isDraft()) render();
+  } catch { if (!shared) { sharedBad = true; render(); } }
+}
+addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - sharedAt > 60e3) loadShared(); });
 
 /* ---------- ที่เก็บข้อมูล: db ของหน้านี้ หรือเบราว์เซอร์ถ้าใช้ db ไม่ได้ ---------- */
 const store = {
@@ -55,7 +89,7 @@ const store = {
   async start(done) {
     let use = null;
     try { use = window.claude?.use && await Promise.race([window.claude.use('db'), new Promise(r => setTimeout(r, 12000, null))]); } catch {}
-    if (!use) { this.local = this.ready = true; const mine = new Map(recs); this.readLocal(); mine.forEach((r, k) => recs.set(k, r)); if (mine.size) this.writeLocal(); return done(); }
+    if (!use) { this.local = this.ready = true; const mine = new Map(recs); this.readLocal(); mine.forEach((r, k) => recs.set(k, r)); if (mine.size) this.writeLocal(); const kept = WEB && sharedKept(); if (kept) adopt(kept); return done(); }
     this.db = use;
     let gotP = false, gotC = false;
     const slow = setTimeout(() => { $('loading').textContent = 'ยังเชื่อมต่อข้อมูลที่บันทึกไว้ไม่ได้ อัปโหลดไฟล์เพื่อวิเคราะห์ได้ก่อน'; if (rec()) this.say('ยังเชื่อมต่อที่เก็บข้อมูลไม่ได้ ผลนี้ยังไม่ถูกบันทึก'); }, 10000);
@@ -77,7 +111,7 @@ const store = {
       done();
     }, fail);
     use.doc('config/main').onSnapshot(s => {
-      if (s.exists && !this.held('config/main') && !this.waiting.has('config/main')) { const d = s.data(); cfg = { targets: { ...d.targets }, groups: { ...d.groups }, items: { ...d.items } }; }
+      if (s.exists && !this.held('config/main') && !this.waiting.has('config/main')) { const d = s.data(); cfg = { base: d.base, targets: { ...d.targets }, groups: { ...d.groups }, items: { ...d.items } }; }
       if (!s.metadata.fromCache) { gotC = true; check(); }
       done();
     }, fail);
@@ -164,7 +198,7 @@ function render(same) {
   if (plan) { $('loading').textContent = ''; if (p && drawn.plan !== ver) { planPage(r, p); drawn.plan = ver; } return; }
   if (drawn.main === ver) return;
   drawn.main = ver;
-  if ($('adj').open) { adjWas = COGS.analyze(r, { ...cfg, items: {} }); adjSum(); }
+  if ($('adj').open) { adjWas = COGS.analyze(r, { ...cfg, ...before() }); adjSum(); }
   hero(r); summary(r); tops(); checks(); groups(); filters(); list(); compare(all.filter(x => x.center === r.center));
 }
 
@@ -222,7 +256,7 @@ function summary(r) {
     `<tr><th scope="row">${ROW[l.key]}</th><td>${b2(l.baht)}</td><td>${pc(l.pct)}</td><td>${l.target}%</td></tr>`).join('')}</tbody>`;
 }
 
-const owned = a => a.items.filter(i => i.set).length, ownText = a => owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '';
+const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น' : ''].filter(Boolean).join(' · ');
 const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
 function tops() {
   const adjT = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง', shut = !free;
@@ -265,7 +299,7 @@ function checks() {
 
 function groups() {
   const shut = !free, dis = shut ? ' disabled' : '', bar = $('gLock');
-  bar.firstElementChild.innerHTML = shut ? KEYHOLE + 'ประเภทและ Variance ล็อกอยู่' : 'ปลดล็อกแล้ว แก้ประเภทและ Variance ได้'; bar.lastElementChild.textContent = shut ? 'ใส่รหัส' : 'ล็อก';
+  bar.firstElementChild.innerHTML = (shut ? KEYHOLE + 'ประเภทและ Variance ล็อกอยู่' : 'ปลดล็อกแล้ว แก้ประเภทและ Variance ได้') + (isDraft() ? ' · ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : shared ? ' · ใช้ค่าเดียวกันทุกสาขา' : ''); bar.lastElementChild.textContent = shut ? 'ใส่รหัส' : 'ล็อก';
   const max = Math.max(1, ...A.groups.map(g => g.useB)), p = v => A.sale ? pc(v / A.sale * 100) : '–', T = A.line;
   $('groups').innerHTML = `<thead><tr><th class="l">กลุ่ม</th><th class="l">ประเภท</th><th>นับใน Variance</th><th>Item</th><th>ใช้จริง (บาท)</th><th>% ยอดขาย</th><th>ตามสูตร (บาท)</th><th>Variance (บาท)</th></tr></thead><tbody>${A.groups.map((g, i) => {
     const k = esc(g.group.toLowerCase());
@@ -661,13 +695,19 @@ $('pin').addEventListener('close', () => { $('pin1').value = ''; pinSee(false); 
 $('gLock').addEventListener('click', e => { if (e.target.closest('button')) free ? relock() : pinAsk(render); });
 
 /* ---------- ปรับแต่งราย Item ---------- */
+const before = () => shared ? { items: shared.items, groups: shared.groups } : { items: {} }; // ค่าก่อนแก้: ค่ากลาง ถ้าไม่รู้ค่ากลางใช้ค่าตั้งต้น
+// รายการค่าปรับแต่งทั้งชุดเป็นข้อความ ใช้ส่งให้ผู้ดูแลใส่ใน settings.json
+const adjText = () => { const c = tidy(cfg), say = v => [v.bucket && { food: 'Food', paper: 'Paper', none: 'ไม่นับ' }[v.bucket], 'inVar' in v && (v.inVar ? 'รวม Variance' : 'ไม่รวม Variance')].filter(Boolean).join(', '), nm = new Map(A.items.flatMap(i => [['i' + COGS.itemKey(i.item), i.item], ['g' + COGS.itemKey(i.group), i.group]]));
+  const lines = (m, t, p) => Object.entries(m).map(([k, v]) => `${t}${nm.get(p + k) || k} = ${say(v)}`);
+  return ['ค่าปรับแต่ง COG สำหรับทุกสาขา', ...lines(c.groups, 'กลุ่ม ', 'g'), ...lines(c.items, '', 'i')].concat(Object.keys(c.groups).length + Object.keys(c.items).length ? [] : ['ใช้ค่าตั้งต้นทั้งหมด']).join('\n'); };
 let adj = [], adjWas = null; // adj = แถวที่แสดง เรียงตอนกรองเท่านั้น แถวจะได้ไม่สลับที่ระหว่างกด
 const BUCKET = [['food', 'Food'], ['paper', 'Paper'], ['none', 'ไม่นับ']];
 function adjSum() {
   const cell = (k, t) => { const l = A.line[k], w = adjWas.line[k], v = x => x.pct == null ? b0(x.baht) : pc(x.pct);
     return `<div class="${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>${t}</span><b>${v(l)}</b><small>${v(l) === v(w) && Math.abs(l.baht - w.baht) < .5 ? `${b0(l.baht)} บาท` : `เดิม ${v(w)}`}</small></div>`; };
   $('adjSum').innerHTML = cell('food', 'Food') + cell('paper', 'Paper') + cell('total', 'COG') + cell('variance', 'Variance');
-  $('adjN').textContent = `เฉพาะที่ปรับแล้ว (${owned(A)})`; $('adjReset').hidden = !Object.keys(cfg.items).length;
+  $('adjN').textContent = `เฉพาะที่ปรับแล้ว (${owned(A)})`; const d = isDraft(); $('adjReset').hidden = shared ? !d : !Object.keys(cfg.items).length; $('adjCopy').hidden = !d;
+  $('adjNote').textContent = d ? 'ค่าที่แก้ยังอยู่เฉพาะเครื่องนี้ สาขาอื่นยังไม่เห็น ถ้าจะใช้กับทุกสาขา กด "คัดลอกค่าปรับแต่ง" แล้วส่งให้ผู้ดูแลเว็บ' : shared ? 'ตอนนี้ตรงกับค่ากลางที่ทุกสาขาใช้' : ''; $('adjNote').classList.toggle('draft', d);
 }
 const adjState = i => `<small>ใช้ ${b0(i.useB)}</small><div class="p3" role="group" aria-label="${esc(i.item)} นับใน">${BUCKET.map(([b, t]) => `<button type="button" data-b="${b}" aria-pressed="${i.bucket === b}">${t}</button>`).join('')}</div>`;
 function adjRows() {
@@ -689,7 +729,7 @@ function setItem(i, field, v) {
     e.querySelectorAll('[data-b]').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === x.bucket)); e.querySelector('.sw').checked = x.inVar; });
 }
 const adjShow = () => {
-  adjWas = COGS.analyze(rec(), { ...cfg, items: {} }); $('adjQ').value = ''; $('adjOnly').checked = false;
+  adjWas = COGS.analyze(rec(), { ...cfg, ...before() }); $('adjReset').textContent = shared ? 'กลับไปใช้ค่ากลาง' : 'คืนค่าเดิมทั้งหมด'; delete $('adjReset').dataset.o; $('adjQ').value = ''; $('adjOnly').checked = false;
   $('adjG').innerHTML = $('fg').innerHTML; $('adjG').value = ''; adjSum(); adjRows();
   $('adj').showModal(); $('adj').querySelector('.adjBody').scrollTop = 0; $('adj').querySelector('.adjBody').focus();
 };
@@ -697,10 +737,11 @@ $('adjOpen').addEventListener('click', () => !free ? pinAsk(adjShow) : adjShow()
 $('adjList').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setItem(A.items[b.closest('.ai').dataset.i], 'bucket', b.dataset.b); });
 $('adjList').addEventListener('change', e => { if (e.target.matches('.sw')) setItem(A.items[e.target.closest('.ai').dataset.i], 'inVar', e.target.checked); });
 $('adjQ').addEventListener('input', adjRows); $('adjG').addEventListener('change', adjRows); $('adjOnly').addEventListener('change', adjRows);
-$('adjReset').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อคืนค่าเดิม', () => { cfg.items = {}; store.saveCfg(); A = analyze(rec()); adjSum(); adjRows(); }));
+$('adjReset').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อคืนค่าเดิม', () => { Object.assign(cfg, clone(before())); store.saveCfg(); A = analyze(rec()); adjSum(); adjRows(); }));
+$('adjCopy').addEventListener('click', async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(adjText()); flash(b, 'คัดลอกแล้ว'); } catch { flash(b, 'คัดลอกไม่ได้'); } });
 $('adjDone').addEventListener('click', () => $('adj').close());
 $('adj').addEventListener('click', e => { if (e.target === e.currentTarget) e.target.close(); }); // แตะนอกหน้าต่าง
-$('adj').addEventListener('close', () => { free = false; render(); }); // ปิดหน้าต่างแล้วล็อกทันที
+$('adj').addEventListener('close', () => { free = false; render(); if (!sharedAt) loadShared(); }); // ปิดหน้าต่างแล้วล็อกทันที
 
 $('scope').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; pick(e.target, () => A && tops()); } });
 $('rank').addEventListener('click', e => { if (e.target.dataset.n) { rankN = +e.target.dataset.n; try { localStorage.setItem('cogs-web:rank', rankN); } catch {} pick(e.target, () => A && tops()); } });
@@ -717,7 +758,7 @@ const flash = (b, t) => { const o = b.dataset.o ??= b.textContent; b.textContent
 $('copy').addEventListener('click', async e => {
   const r = rec(), b = e.currentTarget;
   const over = A.items.filter(i => i.inVar && !i.noRecipe && i.varB > 0).sort((x, y) => y.varB - x.varB).slice(0, 5);
-  const t = [`COGS ${r.center} ${span(r)}${owned(A) ? ` (${ownText(A)})` : ''}`, `Sale ${A.sale ? b2(A.sale) : 'ยังไม่ใส่'}`,
+  const t = [`COGS ${r.center} ${span(r)}${ownText(A) ? ` (${ownText(A)})` : ''}`, `Sale ${A.sale ? b2(A.sale) : 'ยังไม่ใส่'}`,
     ...A.lines.map(l => `${NAME[l.key]}: ${b2(l.baht)}${l.pct == null ? '' : ` = ${pc(l.pct)} (เป้า ${l.target}%)${l.over ? ' เกินเป้า' : ''}`}`),
     ...(over.length ? ['', 'ของหายมากสุด', ...over.map((i, n) => `${n + 1}. ${i.item} +${b0(i.varB)} บาท`)] : [])].join('\n');
   try { await navigator.clipboard.writeText(t); flash(b, 'คัดลอกแล้ว'); } catch { flash(b, 'คัดลอกไม่ได้'); }
@@ -747,6 +788,7 @@ const boot = d => {
   if (d?.cur) cur = d.cur; if (d?.scope) scope = d.scope; if (d?.sort) sort = d.sort;
   if (d?.q) $('q').value = d.q; if (d?.fv) $('fv').value = d.fv;
   store.start(() => { const f = document.activeElement?.id; render(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); });
+  loadShared();
   // นอก Claude ใช้การดาวน์โหลดของเบราว์เซอร์ตามปกติ
   const plain = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); } };
   (window.claude?.use ? window.claude.use('downloads') : Promise.resolve(plain)).then(x => { downloads = x; $('xlsx').hidden = !x; if (A) compare([...recs.values()].filter(r => r.center === rec().center).sort(byDate)); }).catch(() => {});
