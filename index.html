@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=68ccfe90">
+<link rel="stylesheet" href="style.css?v=134c78d8">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -141,6 +141,7 @@
   <section class="glass band">
     <h2>ต้นทุนตามกลุ่มสินค้า</h2>
     <p>รวมตามชื่อกลุ่มในไฟล์ ถ้ามีกลุ่มใหม่ เลือกประเภทได้ในตาราง ระบบจะจำไว้ใช้กับทุกรอบ</p>
+    <p class="lockBar" id="gLock" hidden><span></span> <button type="button" class="btn quiet"></button></p>
     <div class="scroll"><table class="stack" id="groups"></table></div>
   </section>
 
@@ -223,7 +224,7 @@
 
 <dialog id="adj" aria-labelledby="adjH">
   <div class="adjHead">
-    <div class="headRow"><h2 id="adjH">ปรับแต่งราย Item</h2><button type="button" class="btn main" id="adjDone">เสร็จ</button></div>
+    <div class="headRow"><h2 id="adjH">ปรับแต่งราย Item</h2><span class="grow"></span><button type="button" class="btn quiet" id="pinSet" hidden></button><button type="button" class="btn main" id="adjDone">เสร็จ</button></div>
     <div id="adjSum" role="status"></div>
   </div>
   <div class="adjBody" tabindex="-1">
@@ -238,13 +239,25 @@
   </div>
 </dialog>
 
+<dialog id="pin" aria-labelledby="pinH">
+  <form id="pinF" novalidate>
+    <h2 id="pinH"></h2>
+    <p id="pinP"></p>
+    <label for="pin1"><span id="pinL"></span><input id="pin1" class="code" inputmode="numeric" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pinE"></label>
+    <label for="pin2" id="pin2L"><span>ใส่รหัสอีกครั้ง</span><input id="pin2" class="code" inputmode="numeric" maxlength="8" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="pinE"></label>
+    <p id="pinE" role="alert"></p>
+    <div class="row"><button type="submit" class="btn main" id="pinOk"></button><button type="button" class="btn quiet" id="pinNo">ยกเลิก</button><span class="grow"></span><button type="button" class="btn quiet" id="pinOff">เลิกใช้รหัส</button></div>
+    <details id="pinLost"><summary>ลืมรหัส</summary><p>กู้รหัสคืนไม่ได้ ต้องลบข้อมูลของเว็บนี้ในเบราว์เซอร์ ซึ่งทุกรอบและค่าที่ปรับแต่งจะหายด้วย ดาวน์โหลด Excel เก็บไว้ก่อน แล้วค่อยอัปโหลดกลับ</p></details>
+  </form>
+</dialog>
+
 <div id="over" hidden>วางไฟล์เพื่อวิเคราะห์</div>
 
 <script src="vendor/xlsx.full.min.js" defer></script>
 <script src="engine.js?v=23a11d14" defer></script>
 <script src="sheet.js?v=1577e77a" defer></script>
 <script src="export.js?v=da29221d" defer></script>
-<script src="app.js?v=b8c86628" defer></script>
+<script src="app.js?v=e359da06" defer></script>
 <script src="glass.js?v=13bc9ac7" defer></script>
 </body>
 </html>
