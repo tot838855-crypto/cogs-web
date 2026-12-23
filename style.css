@@ -2,10 +2,10 @@
    เบลอเฉพาะแถบบนกับแท็บล่าง เพราะมีตัวหนังสือเลื่อนลอดข้างใต้ */
 :root{color-scheme:dark;
   --night:#03110c;--sun:#ffbf3d;--paper:#f3ecdc;
-  --ink:#f6faf7;--soft:#dbe7e0;--rule:#ffffff26;
-  --tint:#03110c80;--fill:#ffffff14;--fill2:#ffffff2b;--sheet:#081a14;--th:#0d3a2c;
+  --ink:#fff;--soft:#eef5f1;--rule:#ffffff26;
+  --tint:#03110cb3;--fill:#ffffff14;--fill2:#ffffff2b;--sheet:#081a14;--th:#0d3a2c;
   --fieldRule:#ffffff30;--calc:#3b310c;
-  --over:#ffd2c5;--overFill:#b2301aa6;--under:#c4e6fd;--underFill:#1c6294a6;
+  --over:#ffdacf;--overFill:#8c2110c7;--under:#d2ecff;--underFill:#144a73c7;
   --rimA:#fffffff0;--rimB:#ffffff2e;
   --drop:0 1px 2px #0006,0 24px 50px -24px #000d;
   --press:inset 0 1px 0 #ffffff70,inset 0 -1px 0 #ffffff1f,0 2px 6px -2px #0008;
@@ -14,7 +14,7 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{background:var(--night);scroll-padding-top:104px}
-body{margin:0;color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai","Noto Sans Thai",Tahoma,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;min-height:100svh;padding-top:12px}
+body{margin:0;color:var(--ink);font:500 16px/1.6 "IBM Plex Sans Thai","Noto Sans Thai",Tahoma,sans-serif;font-variant-numeric:tabular-nums;overflow-x:clip;min-height:100svh;padding-top:12px}
 .wrap{padding-inline:var(--side)}
 h1,h2,h3{font-family:var(--head);font-weight:600;margin:0}
 h1{font-size:clamp(31px,4.2vw,54px);line-height:1.18}.nb{display:inline-block}
@@ -36,11 +36,12 @@ p{margin:0 0 14px;max-width:70ch}
 .lens{position:absolute;inset:0;z-index:-1;border-radius:inherit;clip-path:inset(0 round var(--r));pointer-events:none}
 .glass>.lens{padding:6px;-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .glass>.lens i{transform:translate(-18px,26px) scale(1.04)}
-.glass{position:relative;isolation:isolate}
+.glass{position:relative;isolation:isolate;text-shadow:0 1px 2px #000c}
+.btn.main,.drop,.tag,.tall,:is(#sum,#psum){text-shadow:none}
 /* ขอบสะท้อนแสง: แสงเข้าจากซ้ายบน ออกขวาล่าง */
 .glass::after,.bar::after,.disc::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1.25px;pointer-events:none;background:linear-gradient(130deg,var(--rimA),var(--rimB) 24%,#ffffff1c 58%,var(--rimB) 76%,#ffffffc4);
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
-.field,#notice{--tint:#4a2a0480;--rimA:#ffdf9e;--rimB:#ffc86a42}
+.field,#notice{--tint:#2b1903c2;--rimA:#ffdf9e;--rimB:#ffc86a42}
 
 .btn,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:22px;border:1px solid var(--rule);background:var(--fill);color:var(--ink);padding:8px 16px;box-shadow:var(--press)}
 ::placeholder{color:var(--soft);opacity:1}
@@ -85,14 +86,14 @@ select option{color:#0d2018;background:#fff}
 
 /* ---------- หน้าแรกก่อนมีไฟล์ ---------- */
 #empty{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:center;min-height:calc(100svh - 84px);padding-block:20px 28px}
-.card{padding:var(--pad);--tint:#03110c4d}
+.card{padding:var(--pad);--tint:#03110ca3}
 .drop{display:grid;gap:8px;margin-top:26px;padding:26px 28px;border-radius:20px;color:#1c1303;cursor:pointer;background:linear-gradient(170deg,#ffd77d,#ffb52b);box-shadow:inset 0 0 0 1px #ffe7b3,inset 0 2px 0 #fffc,0 20px 44px -22px #ff9d00}
 .drop b{text-wrap:balance;font:600 24px/1.35 var(--head)}.drop:hover{background:linear-gradient(170deg,#ffe3a1,#ffc34d)}
-#loading,.keep{margin:16px 0 0;color:var(--soft);font-size:15px}#loading:empty{display:none}
+#loading,.keep{margin:16px 0 0;color:var(--soft);font-size:16px}#loading:empty{display:none}
 
 /* ---------- ส่วนบน ---------- */
 .heroGrid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:clamp(20px,3vw,48px);align-items:center;padding-block:22px}
-.say{padding:var(--pad);--tint:#03110c66}
+.say{padding:var(--pad);--tint:#03110ca3}
 .where{color:#ffdc94;margin-bottom:8px;font-weight:600}
 .dish{position:relative;width:100%;max-width:560px;justify-self:end}
 .dish svg{overflow:visible;width:100%;display:block;position:relative}
@@ -105,7 +106,7 @@ select option{color:#0d2018;background:#fff}
 .dial{fill:none;stroke:#ffffff6b;stroke-width:6;stroke-dasharray:1.6 8.4;stroke-dashoffset:.8;transform:rotate(-90deg)}.dial.ten{stroke:#fff;stroke-width:12;stroke-dasharray:2.4 97.6;stroke-dashoffset:1.2}
 .shine{fill:none;stroke:#fff;stroke-opacity:.5;stroke-width:3}.edge{fill:none;stroke:#ffffff70;stroke-width:1.25}
 .tick path{stroke:#fff;stroke-width:6;stroke-linecap:round}
-.dish text{fill:var(--ink);font-size:18px;font-weight:500}
+.dish text{fill:var(--ink);font-size:20px;font-weight:600}
 .dish .pl1,.dish .plPct,.dish .tickT{text-anchor:middle}
 .dish .pl1{fill:var(--soft)}.dish .tickT{font-size:16px;font-weight:600}
 .dish .plPct{font:600 70px var(--head)}.dish .plPct.over{fill:#ff9478}.dish .plPct.ok{fill:#9df0c0}
@@ -115,7 +116,7 @@ select option{color:#0d2018;background:#fff}
 .inputs input{width:100%;text-align:right;font-size:20px;font-weight:600;min-height:54px;border-radius:16px;background:#0000004d;box-shadow:inset 0 2px 5px #0007,inset 0 -1px 0 #ffffff33}
 .inputs input.need{border-color:#ffc83d;box-shadow:0 0 0 4px #ffc83d}
 .inputs ::placeholder{font-weight:400;font-size:15px;color:var(--soft);opacity:1}
-.inputs p,.inputs details{grid-column:1/-1;font-size:15px;color:var(--soft);margin:0}
+.inputs p,.inputs details{grid-column:1/-1;font-size:16px;color:var(--soft);margin:0}
 .inputs button{font:inherit;font-weight:600;color:#ffd566;background:none;border:0;padding:0;min-height:24px;text-decoration:underline;cursor:pointer}
 .inputs.three{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}.inputs input[type=date]{font-size:16px;text-align:left}
 summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}summary::-webkit-details-marker{display:none}
@@ -128,14 +129,14 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;l
 .ln{display:grid;gap:2px;align-content:start;padding:16px 18px;border-radius:22px}
 .ln.total{background:linear-gradient(165deg,#ffbf3d30,#ff9d0014);box-shadow:inset 0 0 0 1.25px #ffcf73b3,inset 0 1px 0 #fff3d6}
 .ln+.ln:not(.total){box-shadow:-1px 0 var(--rule);border-radius:0}.ln.total+.ln:not(.total){box-shadow:none}
-.ln h3{font-size:18px}.ln small{font:400 14px/1.4 "IBM Plex Sans Thai",sans-serif;color:var(--soft);white-space:nowrap}.ln.total small{color:var(--ink)}
+.ln h3{font-size:18px}.ln small{font:500 15px/1.4 "IBM Plex Sans Thai",sans-serif;color:var(--soft);white-space:nowrap}.ln.total small{color:var(--ink)}
 .ln .pc{font:600 clamp(26px,2.8vw,38px)/1.25 var(--head)}
-.ln .bt{font-size:15px}
+.ln .bt{font-size:16px}
 /* หลอดแก้วใส่ของเหลว */
 .track{position:relative;height:14px;margin:12px 0 8px;background:#00000066;border-radius:7px;box-shadow:inset 0 2px 3px #0009,inset 0 -1px 0 #ffffff40}
 .track i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#ffffffa6,#fff0 42%),linear-gradient(90deg,#1c8f5c,#3cc184);border-radius:7px}.track.over i{background:linear-gradient(#ffffffa6,#fff0 42%),linear-gradient(90deg,#d8432a,#ff7d56)}
 .track u{position:absolute;top:-5px;bottom:-5px;width:4px;margin-left:-2px;background:var(--ink);border-radius:2px;box-shadow:0 0 0 1.5px #04150e}
-.gap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:15px}
+.gap{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:16px}
 .gap.over span+span{color:var(--over);font-weight:600}.gap.ok span+span{color:#9be8bb;font-weight:600}
 
 /* ---------- แผ่นเนื้อหา ---------- */
@@ -149,16 +150,16 @@ main{display:grid;gap:22px;padding-block:22px}
 :is(#sum,#psum){font-size:18px;border-radius:22px;overflow:hidden;box-shadow:0 0 0 1px #ffffff33,0 14px 30px -22px #000}
 :is(#sum,#psum) :is(th,td){padding:11px 14px;color:var(--ink);border:solid #ffffff29;border-width:0 0 1px 1px}:is(#sum,#psum) tr>:first-child{border-left:0}:is(#sum,#psum) tbody tr:last-child>*{border-bottom:0}
 :is(#sum,#psum) :is(th,tbody th){background:var(--th);color:#fff;font-size:17px;font-weight:600;vertical-align:middle;border-color:#ffffff2e}:is(#sum,#psum) tbody th{text-align:left}:is(#sum,#psum) td{background:#04140e9e;font-weight:500}
-#psum small{display:block;font-size:14px;font-weight:400;color:var(--soft)}#psum th small{color:#d6e6dd}#psum td{font-weight:600}.wide{grid-template-columns:minmax(0,1fr) minmax(0,760px)}
+#psum small{display:block;font-size:15px;font-weight:500;color:var(--soft)}#psum th small{color:#d6e6dd}#psum td{font-weight:600}.wide{grid-template-columns:minmax(0,1fr) minmax(0,760px)}
 
 /* ---------- ใช้เกิน / ต่ำกว่าสูตร ---------- */
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px clamp(24px,4vw,56px)}
 .two h3{margin-bottom:10px;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}.two h3 span+span{font-size:24px;white-space:nowrap}
-.two .sub{margin:0 0 12px;color:var(--soft);font-size:15px}.two ol{list-style:none;margin:0;padding:0}
+.two .sub{margin:0 0 12px;color:var(--soft);font-size:16px}.two ol{list-style:none;margin:0;padding:0}
 .it{position:relative;display:grid;grid-template-columns:2.1em minmax(0,1fr) auto;gap:0 10px;padding:10px 14px;margin-bottom:6px;border-radius:14px;background:#0000003b;border:1px solid #ffffff24;overflow:hidden}
-.it>*{position:relative}.it>i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#ffffff33,#fff0 40%),var(--overFill);border-radius:16px 6px 6px 16px}.it>i.u{background:linear-gradient(#ffffff33,#fff0 40%),var(--underFill)}
-.it span{overflow-wrap:anywhere;font-weight:500}.it small{color:var(--soft);font-size:14px;grid-column:2}.it b{font-size:18px;text-align:right}
-.it .pct{grid-column:3;text-align:right;font-size:15px;font-weight:600;white-space:nowrap}.two h3 small{display:block;font:500 15px/1.4 "IBM Plex Sans Thai","Noto Sans Thai",sans-serif;text-align:right}
+.it>*{position:relative}.it>i{position:absolute;inset:0 auto 0 0;background:linear-gradient(#ffffff1f,#fff0 40%),var(--overFill);border-radius:16px 6px 6px 16px}.it>i.u{background:linear-gradient(#ffffff1f,#fff0 40%),var(--underFill)}
+.it span{overflow-wrap:anywhere;font-weight:500}.it small{color:var(--soft);font-size:15px;grid-column:2}.it b{font-size:18px;text-align:right}
+.it .pct{grid-column:3;text-align:right;font-size:16px;font-weight:600;white-space:nowrap}.two h3 small{display:block;font:600 16px/1.4 "IBM Plex Sans Thai","Noto Sans Thai",sans-serif;text-align:right}
 .it em{font:600 20px/1.25 var(--head);grid-row:1/3;align-self:center}.dense .it{padding-block:6px;margin-bottom:4px}
 .o{color:var(--over)}.u{color:var(--under)}td.o,td.u,.it b{font-weight:600}
 .none{color:var(--soft)}
@@ -167,7 +168,7 @@ main{display:grid;gap:22px;padding-block:22px}
 #checks details{border-top:1px solid var(--fieldRule)}#checks details:first-child{border:0}
 #checks summary{gap:20px;padding:12px 0;border-radius:16px;font-size:19px;font-weight:600}
 #checks summary b{font:600 44px/1.1 var(--head);min-width:1.7em}
-#checks summary span{flex:1}#checks summary small{display:block;font-size:16px;font-weight:400}
+#checks summary span{flex:1}#checks summary small{display:block;font-size:16px;font-weight:500}
 #checks summary::after{content:"";flex:none;width:11px;height:11px;border:solid currentColor;border-width:0 3px 3px 0;rotate:45deg;margin:0 6px 6px}
 #checks [open]>summary::after{rotate:225deg;margin:6px 6px 0}
 #checks ul{margin:0 0 20px;padding:0;list-style:none;columns:2 340px;column-gap:48px}
@@ -178,7 +179,7 @@ main{display:grid;gap:22px;padding-block:22px}
 .scroll{overflow-x:auto}.tall{content-visibility:auto;contain-intrinsic-size:auto 640px;max-height:76vh;overflow:auto;background:var(--sheet);border-radius:20px;box-shadow:0 0 0 1px #ffffff2e,0 14px 30px -22px #000}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:16px}
 th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--rule);white-space:nowrap}
-th{font-weight:500;font-size:15px;color:var(--soft);vertical-align:bottom}
+th{font-weight:600;font-size:15px;color:var(--soft);vertical-align:bottom}
 .l{text-align:left}
 #groups th:first-child,#groups td:first-child{padding-left:0}#groups td:first-child{font-weight:600}
 table select{padding:4px 12px}
@@ -192,7 +193,7 @@ table select{padding:4px 12px}
 #compare tr.on td{font-weight:600;background:#ffffff17}#compare tr.on td:first-child{border-radius:16px 0 0 16px}#compare tr.on td:last-child{border-radius:0 16px 16px 0}
 #compare button{font:inherit;font-weight:600;color:inherit;background:none;border:0;padding:0;min-height:32px;text-decoration:underline;text-underline-offset:4px;cursor:pointer;text-align:left}
 .mini{display:block;position:relative;height:8px;width:110px;margin:4px 0 2px auto;border-radius:4px;background:#00000061}.mini i{position:absolute;inset:0 auto 0 0;border-radius:4px;background:#5fbf8b}.o .mini i{background:#ff8264}.mini u{position:absolute;left:62.5%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
-:is(#list,#plist){font-size:15px}
+:is(#list,#plist){font-size:16px}
 :is(#list,#plist) th{position:sticky;top:0;background:var(--th);color:#fff;z-index:2;padding:0}
 :is(#list,#plist) th button{font:inherit;color:inherit;background:none;border:0;width:100%;min-height:48px;padding:8px 10px;text-align:inherit;cursor:pointer;white-space:normal;line-height:1.25}:is(#list,#plist) th button:hover{background:#ffffff1f}
 :is(#list,#plist) .nm{white-space:normal;overflow-wrap:break-word;min-width:200px;max-width:290px;padding-left:16px}:is(#list,#plist) th.nm{padding:0}:is(#list,#plist) th.nm button{padding-left:16px}
@@ -203,7 +204,7 @@ table select{padding:4px 12px}
 :is(#list,#plist) td.c.o{color:#ffa793}:is(#list,#plist) td.c.u{color:#9ed2f5}:is(#list,#plist) td.c.none{font-weight:400;color:#c9b97c}
 :is(#list,#plist) th.c{background:var(--sun);color:#10231c;font-size:16px;font-weight:600}:is(#list,#plist) th.c button:hover{background:#10231c1a}
 :is(#list,#plist) .c1{border-left:3px solid #ffc83d}
-:is(#list,#plist) th.d{min-width:128px;background:#1d7257}:is(#list,#plist) td.d,:is(#list,#plist) tbody tr:hover td.d{background:#163a2c;font-size:16px;font-weight:600}:is(#list,#plist) td.d small{font-size:13px;font-weight:400;color:var(--soft)}:is(#list,#plist) td.d.none{font-weight:400}:is(#list,#plist) th.dl{min-width:104px}:is(#list,#plist) td.dl,:is(#list,#plist) tbody tr:hover td.dl{border-left:1px solid #25543f}:is(#list,#plist) td.dl.o{color:var(--over)}
+:is(#list,#plist) th.d{min-width:128px;background:#1d7257}:is(#list,#plist) td.d,:is(#list,#plist) tbody tr:hover td.d{background:#163a2c;font-size:16px;font-weight:600}:is(#list,#plist) td.d small{font-size:14px;font-weight:500;color:var(--soft)}:is(#list,#plist) td.d.none{font-weight:400}:is(#list,#plist) th.dl{min-width:104px}:is(#list,#plist) td.dl,:is(#list,#plist) tbody tr:hover td.dl{border-left:1px solid #25543f}:is(#list,#plist) td.dl.o{color:var(--over)}
 :is(#list,#plist) td.g{color:var(--soft)}
 .tag{display:inline-block;font-size:13px;font-weight:500;padding:0 8px;border-radius:10px;background:var(--sun);color:#10231c;margin-left:6px;white-space:nowrap}
 .tools input{flex:1 1 200px}.tools select{flex:0 1 auto;max-width:100%}
@@ -240,7 +241,7 @@ table#plist th{padding:12px 10px;vertical-align:middle;line-height:1.25}table#pl
   .dish text{font-size:21px}.dish .tickT{font-size:19px}
   :is(#sum,#psum){font-size:16px}:is(#sum,#psum) :is(th,td){padding:9px 6px}:is(#sum,#psum) :is(th,tbody th){font-size:15px}
   #checks summary{gap:12px;font-size:17px}#checks summary b{font-size:36px}
-  .stack{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--soft);font-weight:400}.stack td:empty{display:none}
+  .stack{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--soft);font-weight:500}.stack td:empty{display:none}
   #compare tr.on{background:#ffffff17;border-radius:18px;padding-inline:14px}#compare tr.on td{background:none}#compare td{padding-block:3px}.mini{margin-left:0}
   #groups tr{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}#groups td:nth-child(n+5){order:5}#groups td:nth-child(2),#groups td:nth-child(3){order:3}#groups td:nth-child(8){order:4}#groups td{padding:0}#groups td::before{float:none;display:block;width:auto;margin:0;font-size:14px}#groups td:first-child{grid-column:1/3;font-size:18px;align-self:center}#groups td:first-child::before{display:none}
   #rank,#scope{flex:1 1 100%}.seg button{flex:1;padding-inline:6px;white-space:nowrap}
