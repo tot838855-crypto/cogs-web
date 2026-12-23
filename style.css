@@ -62,7 +62,7 @@ select{cursor:pointer}select option{color:#fff;background:#0c271e}
 .btn{display:inline-flex;align-items:center;cursor:pointer;font-weight:500}
 .btn:hover,input:hover,select:hover{background:var(--fill2)}
 /* ---------- จังหวะกด (ตำแหน่งและขนาดมาจาก glass.js) ---------- */
-.btn,.drop,summary{position:relative}.btn,.drop,.seg button,.tabs a,summary{overflow:clip;isolation:isolate;-webkit-tap-highlight-color:transparent;touch-action:manipulation;--drip:#ffffff59}
+.btn,.drop,summary{position:relative}.btn,.drop,.seg button,.p3 button,.tabs a,summary{overflow:clip;isolation:isolate;-webkit-tap-highlight-color:transparent;touch-action:manipulation;--drip:#ffffff59}
 .btn{user-select:none;-webkit-user-select:none}.main,.drop{--drip:#fffffff2}
 .drip{position:absolute;z-index:-1;translate:-50% -50%;border-radius:50%;pointer-events:none;background:radial-gradient(closest-side,var(--drip),color-mix(in srgb,var(--drip) 55%,#fff0) 55%,#fff0);animation:drip .42s cubic-bezier(.15,.6,.3,1) both}
 @keyframes drip{0%{scale:.08;opacity:0}18%{opacity:1}100%{scale:1.15;opacity:0}}
@@ -88,7 +88,7 @@ select{cursor:pointer}select option{color:#fff;background:#0c271e}
 .seg button,.tabs a{color:var(--soft)}.seg [aria-pressed=true],.tabs [aria-current]{color:#fff}
 /* แผ่นที่ไหลไปใต้ปุ่มที่เลือก */
 .slides::before,:is(.seg,.tabs):not(.slides) :is([aria-pressed=true],[aria-current]){background:linear-gradient(170deg,#ffffff5c,#ffffff24 55%,#ffffff3d);box-shadow:inset 0 0 0 1px #ffffff57,inset 0 1px 0 #ffffffd9,0 6px 14px -6px #000}
-.slides::before{content:"";position:absolute;left:var(--l,0);right:var(--e,100%);top:var(--y,0);height:var(--h,0);border-radius:20px}
+.slides::before{content:"";position:absolute;left:var(--l,0);right:var(--e,100%);top:var(--y,0);height:var(--h,0);border-radius:20px;will-change:transform}
 /* กดค้างบนปุ่มที่เลือกอยู่ แผ่นจะพองขึ้นรับนิ้ว */
 .slides:has(.press:is([aria-pressed=true],[aria-current]))::before{scale:1.05 1.13}
 .slides :is([aria-pressed=true],[aria-current]):hover{background:none}
@@ -230,6 +230,8 @@ table select{padding:4px 12px}
 .mix :is(th,td){padding:12px 16px;text-align:right;border:solid #ffffff29;border-width:0 0 1px 1px;background:#04140e9e;font-weight:500;white-space:nowrap}.mix tr>:first-child{border-left:0;text-align:left;width:100%;white-space:normal}.mix tbody tr:last-child>*{border-bottom:0}
 .mix thead th{background:var(--th);color:#fff;font-weight:600;font-size:19px;border-color:#ffffff2e}.mix tbody th{font-weight:600;font-size:inherit;color:#fff}#mSort{flex:none}#mSort button{padding-inline:16px}.mix tbody i{display:block;height:5px;margin-top:6px;border-radius:3px;background:linear-gradient(90deg,#ffac24,#ffcf6b)}
 @media(max-width:820px){.mixes{grid-template-columns:1fr}}@media(max-width:600px){.mix{font-size:16.5px;margin-inline:-8px;width:calc(100% + 16px)}.mix :is(th,td){padding:10px 12px}.mix thead th{font-size:17px}}
+/* ส่วนที่ยังเลื่อนไม่ถึง ให้เบราว์เซอร์จัดหน้าทีหลัง */
+:is(#main,#pmain)>.band{content-visibility:auto;contain-intrinsic-size:auto 640px}
 /* ---------- รหัสล็อก ---------- */
 .lk{width:17px;height:17px;flex:none;vertical-align:-2px;margin-right:7px}.lockBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
 #groups :disabled{opacity:.6;cursor:not-allowed}
@@ -251,13 +253,13 @@ table select{padding:4px 12px}
 .ai .nm b{display:block;font-weight:600;line-height:1.4;overflow-wrap:anywhere}.ai .tag{display:none}.ai.set .tag{display:inline-block}
 .ai .use,.ai .var{display:grid;gap:3px}.ai .var{justify-items:start;cursor:pointer}
 .p3{display:flex;padding:3px;border-radius:15px;background:#00000066;box-shadow:inset 0 0 0 1px #ffffff24}
-.p3 button{font:inherit;font-size:15px;min-height:38px;padding:4px 14px;border:0;border-radius:12px;background:none;color:var(--soft);cursor:pointer;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.p3 button{position:relative;font:inherit;font-size:15px;min-height:38px;padding:4px 14px;border:0;border-radius:12px;background:none;color:var(--soft);cursor:pointer;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .p3 button:hover{background:#ffffff1f}.p3 [aria-pressed=true],.p3 [aria-pressed=true]:hover{background:#ffffff40;color:#fff;font-weight:600}
 .p3 [data-b=food][aria-pressed=true]{background:var(--sun);color:#1c1303}.p3 [data-b=paper][aria-pressed=true]{background:var(--paper);color:#1c1303}
 @media(max-width:600px){#adj{width:100vw;height:100dvh;border:0;border-radius:0}.adjHead{padding:14px 16px 12px}.adjBody{padding:14px 16px 28px}
   #adjSum{gap:6px}#adjSum div{padding:6px 8px 7px;border-radius:12px}#adjSum b{font-size:17px}#adjSum span,#adjSum small{font-size:12.5px;white-space:nowrap}
   .ai{grid-template-columns:minmax(0,1fr) 92px;gap:8px 14px}#adj .tools select{flex:1 1 100px}.ai .nm{grid-column:1/-1}.p3 button{flex:1;padding-inline:8px}}
-@media(prefers-reduced-motion:no-preference){#adj[open]{animation:adj .2s ease-out}@keyframes adj{from{opacity:0;translate:0 14px}}.p3 button{transition:background-color .12s,color .12s}}
+@media(prefers-reduced-motion:no-preference){#adj[open]{animation:adj .2s ease-out}@keyframes adj{from{opacity:0;translate:0 14px}}.p3 button{transition:scale .07s ease-out,background-color .12s,color .12s}}
 .tag{display:inline-block;font-size:13px;font-weight:500;padding:0 8px;border-radius:10px;background:var(--sun);color:#10231c;margin-left:6px;white-space:nowrap}
 .tools input{flex:1 1 200px}.tools select{flex:0 1 auto;max-width:100%}
 #count{flex:1 1 100%;order:9;color:var(--soft)}
@@ -306,8 +308,6 @@ table#plist th{padding:12px 10px;vertical-align:middle;line-height:1.25}table#pl
 @media(prefers-reduced-motion:no-preference){.arc{transition:stroke-dasharray .5s,stroke-dashoffset .5s}.tick{transition:transform .5s}.btn,.drop,.seg button,.tabs a,.inputs button,summary{transition:scale .07s ease-out,background-color .12s,color .12s}.press{scale:var(--sx,1) var(--sy,1)}
   select::picker-icon{transition:rotate .2s cubic-bezier(.34,1.5,.5,1),translate .2s}::picker(select){transform-origin:50% 0;transition:opacity .14s,scale .22s cubic-bezier(.3,1.5,.5,1),display .14s allow-discrete,overlay .14s allow-discrete;opacity:0;scale:.96}::picker(select):popover-open{opacity:1;scale:1}@starting-style{::picker(select):popover-open{opacity:0;scale:.94}}
   .slides::before{transition:scale .18s cubic-bezier(.3,1.6,.5,1)}
-  .flow::before{transition:right .15s cubic-bezier(.2,.8,.3,1),left .32s cubic-bezier(.3,1.42,.5,1),scale .18s}
-  .flow.back::before{transition:left .15s cubic-bezier(.2,.8,.3,1),right .32s cubic-bezier(.3,1.42,.5,1),scale .18s}
   .sw,.sw::after{transition:.12s}.sw:active::after{width:28px}.sw:checked:active::after{left:15px}
   #checks summary::after,.inputs summary::before{transition:rotate .26s cubic-bezier(.34,1.5,.5,1),margin .2s}#checks [open]>ul,.inputs [open]>#targets{animation:rise .2s cubic-bezier(.2,.8,.3,1)}
   :is(#list,#plist) th button:active{background:#ffffff33}}

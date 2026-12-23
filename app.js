@@ -136,7 +136,15 @@ async function readFiles(files) {
 }
 
 /* ---------- แสดงผล ---------- */
-function render() {
+// ver เปลี่ยนทุกครั้งที่ข้อมูลเปลี่ยน แท็บที่วาดไว้แล้วและข้อมูลยังเหมือนเดิม แค่เปิดกลับมา ไม่วาดซ้ำ
+let ver = 0; const drawn = {};
+const marks = () => { const h = location.hash, on = h === '#plan' ? 'tab2' : h === '#mix' ? 'tab3' : 'tab1'; for (const id of ['tab1', 'tab2', 'tab3']) id === on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'); };
+// ให้ปุ่มเริ่มเด้งก่อนหนึ่งเฟรม แล้วค่อยทำงานหนัก
+const soon = f => { let ran = 0; const go = () => ran++ || f(); requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 120); };
+// กดปุ่มในแถบเลือก: ย้ายแผ่นที่เลือกทันที แล้วค่อยวาดตาราง
+const pick = (b, work) => { for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b); soon(work); };
+function render(same) {
+  if (same !== true) ver++;
   if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
   attach();
   const mix = location.hash === '#mix', m = mix ? mixRec() : null;
@@ -144,16 +152,18 @@ function render() {
   $('empty').hidden = show; $('foot').hidden = !show; $('pickBox').hidden = mix ? !m : !on;
   $('mmain').hidden = !m; $('top').hidden = $('main').hidden = plan || mix || !on; $('ptop').hidden = $('pmain').hidden = !p;
   document.body.classList.toggle('blank', !show); emptyText(plan, r, mix);
-  [['tab1', !plan && !mix], ['tab2', plan], ['tab3', mix]].forEach(([id, x]) => x ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'));
+  marks();
   document.querySelectorAll('.keep').forEach(e => e.hidden = !store.local);
   $('footT').textContent = mix ? 'รายงานขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น เปิดในเครื่องอื่นให้อัปโหลดไฟล์เดิมอีกครั้ง' : 'ไฟล์และยอดขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ถ้าจะย้ายเครื่อง ให้ดาวน์โหลด Excel แล้วอัปโหลดในเครื่องใหม่';
   if (mix) { if (m || store.ready || store.local) $('loading').textContent = ''; if (m) mixPage(m); return; }
   if (!on) { A = null; if (store.ready || store.local) $('loading').textContent = ''; return; }
   syncSheet(r, p);
-  A = analyze(r);
+  if (drawn.a !== ver) { A = analyze(r); drawn.a = ver; }
   const all = [...recs.values()].sort(byDate), many = new Set(all.map(x => x.center)).size > 1;
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
-  if (plan) { $('loading').textContent = ''; if (p) planPage(r, p); return; }
+  if (plan) { $('loading').textContent = ''; if (p && drawn.plan !== ver) { planPage(r, p); drawn.plan = ver; } return; }
+  if (drawn.main === ver) return;
+  drawn.main = ver;
   if ($('adj').open) { adjWas = COGS.analyze(r, { ...cfg, items: {} }); adjSum(); }
   hero(r); summary(r); tops(); checks(); groups(); filters(); list(); compare(all.filter(x => x.center === r.center));
 }
@@ -317,6 +327,7 @@ const sheetAt = new Map();
 // sheetId มาจากลิงก์เชื่อมชีตเท่านั้น จำไว้แม้เลิกเชื่อม จะได้ใส่ตัวย่อสาขาแล้วกลับมาใช้ได้
 let sheetId = null;
 function setLink(v) {
+  ver++;
   sheetId = v?.id || sheetId; link = sheetId && v?.tab ? { id: sheetId, tab: v.tab } : null;
   sheetAt.clear(); readSheet = link && SALES.reader(link.id, SALES.web);
   try { if (sheetId) localStorage.setItem(LINK, JSON.stringify({ id: sheetId, tab: link?.tab || '' })); } catch {}
@@ -352,12 +363,12 @@ function drop(o) {
 }
 function syncSheet(r, p) {
   if (!link) return;
-  for (const x of recs.values()) { const d = drop(x), use = x === r || x.sale == null || x.auto?.sale; if ((use && fill(x, sheetOf(x))) || d) store.saveRec(x.id); }
+  for (const x of recs.values()) { const d = drop(x), use = x === r || x.sale == null || x.auto?.sale; if ((use && fill(x, sheetOf(x))) || d) { store.saveRec(x.id); ver++; } }
   if (p) { const d = drop(p); if (fill(p, sheetPlan(r, p)) || d) savePlans(); }
 }
 function sheetDone() {
   const f = document.activeElement?.id, p = plans[cur];
-  if (p && !$('ptop').hidden) { syncSheet(rec(), p); planRefresh(); } else render();
+  if (p && !$('ptop').hidden) { ver++; syncSheet(rec(), p); planRefresh(); } else render();
   if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true });
   const el = document.activeElement, o = el?.id === 'sale' ? rec() : el?.id === 'pSale' ? p : null;
   if (o?.auto?.sale && !el.value) el.value = N2.format(o.sale);
@@ -537,11 +548,11 @@ $('pFill').addEventListener('click', () => {
   const p = plans[cur]; for (const x of F.missing) { p.recv[x.item] = near((p.recv[x.item] || 0) + x.avg - x.actual); p.guess[x.item] = 1; }
   planRefresh();
 });
-$('pMode').addEventListener('click', e => { if (e.target.dataset.m) { pMode = e.target.dataset.m; planTop(rec(), plans[cur]); } });
-$('pView').addEventListener('click', e => { if (e.target.dataset.v) { pView = e.target.dataset.v; $('pq').value = ''; planTop(rec(), plans[cur]); planPick(); planTable(plans[cur]); } });
+$('pMode').addEventListener('click', e => { if (e.target.dataset.m) { pMode = e.target.dataset.m; pick(e.target, () => plans[cur] && planTop(rec(), plans[cur])); } });
+$('pView').addEventListener('click', e => { if (e.target.dataset.v) { pView = e.target.dataset.v; pick(e.target, () => { if (!plans[cur]) return; $('pq').value = ''; planTop(rec(), plans[cur]); planPick(); planTable(plans[cur]); }) } });
 for (const id of ['pq', 'pSort']) $(id).addEventListener('input', () => { planPick(); planTable(plans[cur]); });
 $('pDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อเอาไฟล์และ Receive ออก', () => { delete plans[cur]; savePlans(); notice(''); render(); scrollTo({ top: 0 }); }));
-addEventListener('hashchange', () => { linkFromHash(); render(); scrollTo({ top: 0 }); });
+addEventListener('hashchange', () => { linkFromHash(); marks(); soon(() => { render(true); scrollTo({ top: 0 }); }); });
 document.querySelector('.tabs').addEventListener('click', () => notice(''));
 
 /* ---------- แท็บ Top ขายดี ---------- */
@@ -567,7 +578,7 @@ function mixPage(m) {
   $('mProtN').textContent = m.missing.length ? `ไม่พบ ${m.missing.join(', ')} ในไฟล์นี้` : 'ยอดตามกลุ่มในรายงาน คอมโบนับทั้งตัวคอมโบและจานข้างใน';
   document.querySelectorAll('#mSort button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === mixSort));
 }
-$('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = e.target.dataset.s; mixPage(mixRec()); } });
+$('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = e.target.dataset.s; pick(e.target, () => mixRec() && mixPage(mixRec())); } });
 $('mDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { delete mixes[mixCur]; mixCur = null; saveMix(); notice(''); render(); scrollTo({ top: 0 }); }));
 
 /* ---------- การกดและพิมพ์ ---------- */
@@ -691,8 +702,8 @@ $('adjDone').addEventListener('click', () => $('adj').close());
 $('adj').addEventListener('click', e => { if (e.target === e.currentTarget) e.target.close(); }); // แตะนอกหน้าต่าง
 $('adj').addEventListener('close', () => { free = false; render(); }); // ปิดหน้าต่างแล้วล็อกทันที
 
-$('scope').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; tops(); } });
-$('rank').addEventListener('click', e => { if (e.target.dataset.n) { rankN = +e.target.dataset.n; try { localStorage.setItem('cogs-web:rank', rankN); } catch {} tops(); } });
+$('scope').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; pick(e.target, () => A && tops()); } });
+$('rank').addEventListener('click', e => { if (e.target.dataset.n) { rankN = +e.target.dataset.n; try { localStorage.setItem('cogs-web:rank', rankN); } catch {} pick(e.target, () => A && tops()); } });
 $('checks').addEventListener('toggle', e => { const c = e.target.dataset.c; if (c) opened[e.target.open ? 'add' : 'delete'](c); }, true);
 $('q').addEventListener('input', list); $('fg').addEventListener('change', list); $('fv').addEventListener('change', list);
 $('list').addEventListener('click', e => {
