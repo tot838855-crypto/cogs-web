@@ -234,9 +234,9 @@ table select{padding:4px 12px}
 .lk{width:17px;height:17px;flex:none;vertical-align:-2px;margin-right:7px}.lockBar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}
 #groups :disabled{opacity:.6;cursor:not-allowed}
 #pin{width:min(440px,100vw - 32px);max-width:none;padding:26px 28px 24px;border:1px solid #ffffff4d;border-radius:var(--r);color:var(--ink);background:linear-gradient(168deg,#ffffff24,#ffffff08 90px,#ffffff05) #071a13;box-shadow:inset 0 1px 0 #ffffff80,0 40px 90px -20px #000}
-#pin::backdrop{background:#000000a6}#pin h2{font-size:26px;margin:0}#pin p{margin:8px 0 0;color:var(--soft)}#pin p:empty{display:none}#pin label{display:grid;gap:6px;margin-top:16px;font-weight:500}#pin label[hidden]{display:none}#pin .row{margin-top:20px}
-.code{width:100%;min-height:56px;font-size:26px;font-weight:600;letter-spacing:.3em;text-align:center;border-radius:16px;background:#0000004d;box-shadow:inset 0 2px 5px #0007,inset 0 -1px 0 #ffffff33;-webkit-text-security:disc}
-#pin #pinE{color:#ffb3a0;font-weight:600}#pinLost{margin-top:18px;color:var(--soft)}#pinLost p{font-size:15.5px}#pinLost summary{width:fit-content;color:#ffd566;font-weight:600;text-decoration:underline;cursor:pointer}
+#pin::backdrop{background:#000000a6}#pin h2{font-size:26px;margin:0}#pin p{margin:8px 0 0;color:var(--soft)}#pin p:empty{display:none}#pin label{display:block;margin:16px 0 6px;font-weight:500}#pin .row{margin-top:20px}
+.codeBox{position:relative}.code{width:100%;min-height:56px;padding-right:92px;font-size:22px;font-weight:600;letter-spacing:.08em;border-radius:16px;background:#0000004d;box-shadow:inset 0 2px 5px #0007,inset 0 -1px 0 #ffffff33}.code:not(.see){-webkit-text-security:disc}
+#pinEye{position:absolute;right:7px;top:50%;translate:0 -50%;min-height:42px;padding:6px 16px}#pin #pinE{color:#ffb3a0;font-weight:600}
 @media(max-width:600px){#pin{margin-top:9vh;padding:20px 20px 18px}}@media(prefers-reduced-motion:no-preference){#pin[open]{animation:adj .2s ease-out}}
 .headRow{display:flex;align-items:flex-start;justify-content:space-between;gap:12px 18px}.headRow .btn{flex:none}
 /* ---------- หน้าต่างปรับแต่งราย Item ---------- */

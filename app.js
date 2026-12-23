@@ -215,7 +215,7 @@ function summary(r) {
 const owned = a => a.items.filter(i => i.set).length, ownText = a => owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '';
 const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
 function tops() {
-  const adjT = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง', shut = barred();
+  const adjT = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง', shut = !free;
   $('adjOpen').innerHTML = (shut ? KEYHOLE : '') + adjT; $('adjOpen').setAttribute('aria-label', shut ? adjT + ' ล็อกอยู่ ต้องใส่รหัส' : adjT);
   const pool = A.items.filter(i => i.inVar && Math.abs(i.varB) >= .005 && (scope === 'all' || !i.noRecipe));
   const over = pool.filter(i => i.varB > 0).sort((a, b) => b.varB - a.varB), under = pool.filter(i => i.varB < 0).sort((a, b) => a.varB - b.varB);
@@ -254,7 +254,7 @@ function checks() {
 }
 
 function groups() {
-  const shut = barred(), dis = shut ? ' disabled' : '', bar = $('gLock'); bar.hidden = !lockOf();
+  const shut = !free, dis = shut ? ' disabled' : '', bar = $('gLock');
   bar.firstElementChild.innerHTML = shut ? KEYHOLE + 'ประเภทและ Variance ล็อกอยู่' : 'ปลดล็อกแล้ว แก้ประเภทและ Variance ได้'; bar.lastElementChild.textContent = shut ? 'ใส่รหัส' : 'ล็อก';
   const max = Math.max(1, ...A.groups.map(g => g.useB)), p = v => A.sale ? pc(v / A.sale * 100) : '–', T = A.line;
   $('groups').innerHTML = `<thead><tr><th class="l">กลุ่ม</th><th class="l">ประเภท</th><th>นับใน Variance</th><th>Item</th><th>ใช้จริง (บาท)</th><th>% ยอดขาย</th><th>ตามสูตร (บาท)</th><th>Variance (บาท)</th></tr></thead><tbody>${A.groups.map((g, i) => {
@@ -603,69 +603,51 @@ $('inputs').addEventListener('click', e => { if (e.target.id === 'wasteAuto') { 
 
 $('groups').addEventListener('change', e => {
   const k = e.target.dataset.g ?? e.target.dataset.gv, tr = e.target.closest('tr'); if (k == null) return;
-  if (barred()) return render(); // ตั้งรหัสจากแท็บอื่นไว้
+  if (!free) return render();
   stay();
   cfg.groups[k] = { bucket: tr.querySelector('select').value, inVar: tr.querySelector('input').checked };
   store.saveCfg(); const id = e.target.id; render(); $(id)?.focus({ preventScroll: true });
 });
 
 /* ---------- รหัสล็อกปรับแต่ง ---------- */
-// กันคนอื่นที่ใช้เครื่องเดียวกันกดแก้ค่า ไม่ใช่การเข้ารหัสข้อมูล ในเบราว์เซอร์มีแค่แฮชของรหัส ไม่มีตัวรหัส
-const LOCK = 'cogs-web:lock', TRY = 'cogs-web:lock-try', TRIES = 5, WAIT = 30, IDLE = 2 * 60e3;
+// รหัสเดียวใช้ทุกสาขา ในโค้ดมีแค่แฮช (PBKDF2) ไม่มีตัวรหัส กันการกดแก้ค่า ไม่ใช่การเข้ารหัสข้อมูล
+const CODE = { s: 'G3R2HmfoMqoJRiLQfn9s6w==', n: 600000, h: 'RlMzDHUsXgOKIXY3Oo78TQd0ciKWPgBJHRV05mCgy1c=' };
+const TRY = 'cogs-web:lock-try', TRIES = 5, WAIT = 30, IDLE = 2 * 60e3;
 const KEYHOLE = '<svg class="lk" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="2" fill="currentColor"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
 let free = false, freeT = 0, pinThen = null; // free = ใส่รหัสแล้ว จนกว่าจะปิดหน้าต่าง กดล็อก หรือไม่แตะ 2 นาที
-const keep = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } };
-const lockOf = () => { const x = keep(LOCK); return x?.s && x?.h ? x : null; };
-const barred = () => !free && !!lockOf();
+try { localStorage.removeItem('cogs-web:lock'); } catch {} // รหัสรุ่นเก่าที่แต่ละเครื่องตั้งเอง
+const tries = () => { try { return JSON.parse(localStorage.getItem(TRY) || 'null') || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } };
+const setTries = t => { try { t ? localStorage.setItem(TRY, JSON.stringify(t)) : localStorage.removeItem(TRY); } catch {} };
 const relock = () => { clearTimeout(freeT); free = false; if ($('adj').open) $('adj').close(); else if (A) render(); };
 const stay = () => { clearTimeout(freeT); if (free) freeT = setTimeout(() => $('adj').open ? stay() : relock(), IDLE); };
-const b64 = u => btoa(String.fromCharCode(...u)), bytes = t => new TextEncoder().encode(t);
-async function pinHash(p, s) {
-  const k = await crypto.subtle.importKey('raw', bytes(p), 'PBKDF2', false, ['deriveBits']);
-  return b64(new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(s), iterations: 2e5 }, k, 256)));
+async function codeOk(p) {
+  const t = x => new TextEncoder().encode(x), k = await crypto.subtle.importKey('raw', t(p), 'PBKDF2', false, ['deriveBits']);
+  return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: t(CODE.s), iterations: CODE.n }, k, 256)))) === CODE.h;
 }
-const digits = v => v.replace(/[๐-๙]/g, d => d.charCodeAt(0) - 0xE50).replace(/\D/g, '');
-const pinBtn = () => { clearTimeout($('pinSet')._t); $('pinSet').hidden = !window.crypto?.subtle; $('pinSet').textContent = lockOf() ? 'เปลี่ยนรหัส' : 'ตั้งรหัส'; };
-const pinErr = (t, el) => { $('pinE').textContent = t; if (el) { el.value = ''; el.focus(); } };
-function pinShow(then) { // then = สิ่งที่ทำต่อเมื่อรหัสถูก ไม่มี = ตั้งหรือเปลี่ยนรหัส
-  const ask = !!then, had = !!lockOf(); pinThen = then || null;
-  $('pinH').textContent = ask ? 'ใส่รหัสเพื่อปรับแต่ง' : had ? 'เปลี่ยนรหัส' : 'ตั้งรหัสล็อกปรับแต่ง';
-  $('pinP').textContent = ask ? '' : 'ทุกครั้งที่จะปรับแต่งหรือแก้ประเภทของกลุ่มต้องใส่รหัสนี้ ใช้เฉพาะเครื่องนี้ จดไว้ด้วย เพราะกู้คืนไม่ได้';
-  $('pinL').textContent = ask ? 'รหัส' : 'รหัสใหม่ ตัวเลข 4–8 หลัก'; $('pinOk').textContent = ask ? 'ปลดล็อก' : 'บันทึกรหัส';
-  $('pin2L').hidden = ask; $('pinOff').hidden = ask || !had; $('pinLost').hidden = !ask; $('pinLost').open = false;
-  $('pin1').value = $('pin2').value = ''; pinErr(''); $('pinOk').disabled = false; $('pin').showModal(); $('pin1').focus();
+const pinErr = (t, wipe) => { $('pinE').textContent = t; if (wipe) { $('pin1').value = ''; $('pin1').focus(); } };
+const pinSee = on => { $('pin1').classList.toggle('see', on); $('pinEye').textContent = on ? 'ซ่อน' : 'แสดง'; $('pinEye').setAttribute('aria-pressed', on); };
+function pinAsk(then) { // then = สิ่งที่ทำต่อเมื่อรหัสถูก
+  pinThen = then; $('pin1').value = ''; pinErr(''); pinSee(false); $('pinOk').disabled = false; $('pinOk').textContent = 'ปลดล็อก'; $('pin').showModal(); $('pin1').focus();
 }
-const pinAsk = then => pinShow(then);
-$('pinF').addEventListener('input', e => { if (e.target.matches('.code')) { const v = digits(e.target.value); if (v !== e.target.value) e.target.value = v; pinErr(''); } });
+$('pin1').addEventListener('input', () => pinErr(''));
+$('pinEye').addEventListener('click', () => { pinSee(!$('pin1').classList.contains('see')); $('pin1').focus(); });
 $('pinF').addEventListener('submit', async e => {
   e.preventDefault(); if ($('pinOk').disabled) return;
-  const a = $('pin1').value, then = pinThen, now = Date.now(), t = keep(TRY) || { n: 0, until: 0 }, left = Math.ceil((t.until - now) / 1000);
-  if (then && left > 0 && left <= WAIT) return pinErr(`ใส่ผิดหลายครั้ง รออีก ${left} วินาที`, $('pin1'));
-  if (a.length < 4) return pinErr(then ? 'รหัสมีอย่างน้อย 4 หลัก' : 'ใส่ตัวเลข 4–8 หลัก', $('pin1'));
-  if (!then && a !== $('pin2').value) return pinErr('รหัสสองช่องไม่ตรงกัน', $('pin2'));
-  $('pinOk').disabled = true;
+  const p = $('pin1').value.trim().replace(/[๐-๙]/g, d => d.charCodeAt(0) - 0xE50), t = tries(), left = Math.ceil((t.until - Date.now()) / 1000);
+  if (!p) return pinErr('ใส่รหัสก่อน', true);
+  if (left > 0 && left <= WAIT) return pinErr(`ใส่ผิดหลายครั้ง รออีก ${left} วินาที`);
+  $('pinOk').disabled = true; $('pinOk').textContent = 'กำลังตรวจ…';
   try {
-    if (then) {
-      const l = lockOf(), good = !l || await pinHash(a, l.s) === l.h;
-      if (!$('pin').open) return; // กดยกเลิกระหว่างตรวจ
-      if (!good) {
-        const n = t.n + 1, full = n >= TRIES; localStorage.setItem(TRY, JSON.stringify({ n: full ? 0 : n, until: full ? Date.now() + WAIT * 1000 : 0 }));
-        return pinErr(full ? `ใส่ผิดครบ ${TRIES} ครั้ง รอ ${WAIT} วินาที` : 'รหัสไม่ถูกต้อง', $('pin1'));
-      }
-      localStorage.removeItem(TRY); free = true; stay(); $('pin').close(); then();
-    } else {
-      const s = b64(crypto.getRandomValues(new Uint8Array(16))), h = await pinHash(a, s);
-      if (!$('pin').open) return;
-      localStorage.setItem(LOCK, JSON.stringify({ s, h })); localStorage.removeItem(TRY); free = true; $('pin').close(); pinBtn(); flash($('pinSet'), 'บันทึกรหัสแล้ว');
-    }
-  } catch { pinErr('เบราว์เซอร์นี้บันทึกรหัสไม่ได้'); } finally { $('pinOk').disabled = false; }
+    const good = await codeOk(p);
+    if (!$('pin').open) return; // กดยกเลิกระหว่างตรวจ
+    if (good) { setTries(); free = true; stay(); $('pin').close(); return pinThen(); }
+    const n = t.n + 1, full = n >= TRIES; setTries({ n: full ? 0 : n, until: full ? Date.now() + WAIT * 1000 : 0 });
+    pinErr(full ? `ใส่ผิดครบ ${TRIES} ครั้ง รอ ${WAIT} วินาที` : 'รหัสไม่ถูกต้อง ตรวจตัวพิมพ์เล็กใหญ่และภาษาของแป้นพิมพ์', true);
+  } catch { pinErr('เบราว์เซอร์นี้ตรวจรหัสไม่ได้ ลองอัปเดตเบราว์เซอร์'); } finally { $('pinOk').disabled = false; $('pinOk').textContent = 'ปลดล็อก'; }
 });
 $('pinNo').addEventListener('click', () => $('pin').close());
-$('pin').addEventListener('close', () => { $('pin1').value = $('pin2').value = ''; });
-$('pinOff').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อเลิกใช้', () => { localStorage.removeItem(LOCK); localStorage.removeItem(TRY); $('pin').close(); pinBtn(); }));
-$('pinSet').addEventListener('click', () => pinShow());
-$('gLock').addEventListener('click', e => { if (e.target.closest('button')) barred() ? pinAsk(render) : relock(); });
-addEventListener('storage', e => { if (e.key === LOCK) relock(); }); // ตั้งหรือเปลี่ยนรหัสจากแท็บอื่น
+$('pin').addEventListener('close', () => { $('pin1').value = ''; pinSee(false); });
+$('gLock').addEventListener('click', e => { if (e.target.closest('button')) free ? relock() : pinAsk(render); });
 
 /* ---------- ปรับแต่งราย Item ---------- */
 let adj = [], adjWas = null; // adj = แถวที่แสดง เรียงตอนกรองเท่านั้น แถวจะได้ไม่สลับที่ระหว่างกด
@@ -687,6 +669,7 @@ function adjRows() {
 }
 // เก็บเฉพาะค่าที่ต่างจากกลุ่ม กดกลับเป็นค่าเดิมแล้วรายการนั้นหายจาก "ปรับแล้ว" เอง
 function setItem(i, field, v) {
+  if (!free) return;
   const k = COGS.itemKey(i.item), own = { ...cfg.items[k] };
   if (COGS.rule(i.group, cfg)[field] === v) delete own[field]; else own[field] = v;
   if (Object.keys(own).length) cfg.items[k] = own; else delete cfg.items[k];
@@ -697,9 +680,9 @@ function setItem(i, field, v) {
 const adjShow = () => {
   adjWas = COGS.analyze(rec(), { ...cfg, items: {} }); $('adjQ').value = ''; $('adjOnly').checked = false;
   $('adjG').innerHTML = $('fg').innerHTML; $('adjG').value = ''; adjSum(); adjRows();
-  $('adj').showModal(); $('adj').querySelector('.adjBody').scrollTop = 0; $('adj').querySelector('.adjBody').focus(); pinBtn();
+  $('adj').showModal(); $('adj').querySelector('.adjBody').scrollTop = 0; $('adj').querySelector('.adjBody').focus();
 };
-$('adjOpen').addEventListener('click', () => barred() ? pinAsk(adjShow) : adjShow());
+$('adjOpen').addEventListener('click', () => !free ? pinAsk(adjShow) : adjShow());
 $('adjList').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setItem(A.items[b.closest('.ai').dataset.i], 'bucket', b.dataset.b); });
 $('adjList').addEventListener('change', e => { if (e.target.matches('.sw')) setItem(A.items[e.target.closest('.ai').dataset.i], 'inVar', e.target.checked); });
 $('adjQ').addEventListener('input', adjRows); $('adjG').addEventListener('change', adjRows); $('adjOnly').addEventListener('change', adjRows);
