@@ -43,7 +43,7 @@
     box.classList.toggle('flow', !!go); box.classList.toggle('back', !!go && l < was);
     box.style.setProperty('--l', l + 'px'); box.style.setProperty('--e', r + 'px'); box.style.setProperty('--y', on.offsetTop + 'px'); box.style.setProperty('--h', on.offsetHeight + 'px');
     box._l = l; box._key = key;
-    if (go) box.animate({ scale: ['1 1', '1 .8', '1 1.07', '1 .98', '1 1'] }, { duration: 520, easing: 'ease-out', pseudoElement: '::before' });
+    if (go) box.animate({ scale: ['1 1', '1 .74', '1 1.1', '1 .96', '1 1'] }, { duration: 600, easing: 'ease-out', pseudoElement: '::before' });
   };
   const boxes = new ResizeObserver(es => new Set(es.map(e => e.target.closest('.seg,.tabs'))).forEach(b => slide(b)));
   const picks = new MutationObserver(ms => new Set(ms.map(m => m.target.closest('.seg,.tabs'))).forEach(b => slide(b, true)));
@@ -53,11 +53,11 @@
   const PRESS = '.btn,.drop,.seg button,.tabs a,.inputs button,summary';
   const ok = e => e && !e.disabled && e;
   // ปุ่มใหญ่ยุบน้อยกว่าปุ่มเล็ก ระยะที่ขอบขยับจึงใกล้เคียงกันทุกปุ่ม
-  const give = el => { const w = el.offsetWidth, h = el.offsetHeight; return [Math.min(.07, 7 / w), Math.min(.13, 6 / h)]; };
+  const give = el => { const w = el.offsetWidth, h = el.offsetHeight; return [Math.min(.09, 9.5 / w), Math.min(.17, 8 / h)]; };
   const pop = (el, k = 1) => {
     if (still.matches || !el?.isConnected) return;
     const [x, y] = give(el).map(v => v * k), at = (a, b) => `${1 + x * a} ${1 + y * b}`;
-    el.animate({ scale: [at(1, -1), at(-.7, .75), at(.35, -.35), at(-.12, .12), '1 1'], offset: [0, .3, .56, .78, 1] }, { duration: 560, easing: 'ease-in-out' });
+    el.animate({ scale: [at(1, -1), at(-.85, .95), at(.48, -.48), at(-.2, .2), '1 1'], offset: [0, .28, .54, .78, 1] }, { duration: 640, easing: 'ease-in-out' });
   };
   const drip = (el, x, y) => {
     if (still.matches || el.matches('.inputs button')) return;
@@ -88,7 +88,7 @@
   document.getElementById('groups').addEventListener('change', e => {
     const s = e.target.id && document.getElementById(e.target.id); if (still.matches || !s?.matches('.sw')) return;
     const [a, b] = s.checked ? ['3px', '21px'] : ['21px', '3px'];
-    s.animate({ left: [a, s.checked ? '13px' : '3px', b], width: ['22px', '30px', '22px'], scale: ['1 1', '1 .88', '1 1'] }, { duration: 340, easing: 'cubic-bezier(.3,.9,.4,1)', pseudoElement: '::after' });
+    s.animate({ left: [a, s.checked ? '11px' : '3px', b], width: ['22px', '32px', '22px'], scale: ['1 1', '1 .84', '1.06 1.06', '1 1'] }, { duration: 400, easing: 'cubic-bezier(.3,.9,.4,1)', pseudoElement: '::after' });
   });
 
   if (sizes) {
