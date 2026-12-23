@@ -47,6 +47,20 @@
     d.className = 'drip'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = `left:${x - b.left}px;top:${y - b.top}px;width:${size}px;height:${size}px`;
     el.append(d); d.addEventListener('animationend', () => d.remove()); setTimeout(() => d.remove(), 900);
   };
+  // จอสัมผัสไม่มีการชี้: แตะการ์ดแล้วลอยขึ้น แตะซ้ำหรือแตะที่อื่นแล้วลง เลื่อนหน้าจอไม่นับ
+  const CARD = '.ln,.it'; let lifted = null, down = null;
+  addEventListener('pointerdown', e => { const c = e.pointerType !== 'mouse' && e.isPrimary && e.target.closest?.(CARD); down = c ? { c, x: e.clientX, y: e.clientY, top: scrollY } : null; }, { passive: true });
+  addEventListener('pointercancel', () => { down = null; });
+  addEventListener('pointerup', e => {
+    if (e.pointerType === 'mouse' || !e.isPrimary) return;
+    const d = down, was = lifted; down = lifted = null;
+    const tap = d && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 10 && Math.abs(scrollY - d.top) < 4;
+    if (d && !tap) { lifted = was; return; }
+    was?.classList.remove('lift'); if (!tap || d.c === was) return;
+    // แตะแล้วช่องที่กำลังพิมพ์ปิดลง การ์ดอาจถูกสร้างใหม่ จึงหาใบเดิมจากลำดับ
+    const box = d.c.closest('[id]'), n = [...box.querySelectorAll(CARD)].indexOf(d.c);
+    setTimeout(() => { if (lifted) return; lifted = box.querySelectorAll(CARD)[n] || null; lifted?.classList.add('lift'); }, 40);
+  });
   let held = null, since = 0;
   const release = spring => {
     const el = held; held = null; if (!el) return;
