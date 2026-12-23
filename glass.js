@@ -1,37 +1,9 @@
-/* ส่วนที่ CSS ทำเองไม่ได้ของกระจก: ขอบที่หักเหภาพข้างหลัง และแผ่นที่ไหลตามปุ่มที่เลือก
-   ถ้าไฟล์นี้ไม่ทำงาน หน้าเว็บยังใช้ได้ครบ เห็นเป็นกระจกฝ้าธรรมดา */
+/* ส่วนที่ CSS ทำเองไม่ได้ของกระจก: ขอบเจียของแผ่นหน้าแรก แผ่นที่ไหลตามปุ่มที่เลือก และจังหวะกดปุ่ม
+   ถ้าไฟล์นี้ไม่ทำงาน หน้าเว็บยังใช้ได้ครบ */
 {
-  const NS = 'http://www.w3.org/2000/svg', defs = document.querySelector('svg defs');
-  // เบราว์เซอร์ตระกูล Chromium เท่านั้นที่ใช้ฟิลเตอร์ SVG กับภาพข้างหลังได้
-  const canBend = navigator.userAgentData?.brands?.some(b => b.brand === 'Chromium') && !matchMedia('(prefers-reduced-transparency:reduce)').matches;
-  const make = (tag, at) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); return e; };
-  let n = 0;
-
-  // แผนที่การหักเห: ยิ่งใกล้ขอบยิ่งดึงภาพจากด้านในมาก แบบขอบเลนส์นูน
-  function bend(el, { rim, pull }) {
-    const w = el.offsetWidth, h = el.offsetHeight; if (!w || !h || el._size === w + 'x' + h) return;
-    el._size = w + 'x' + h;
-    const r = Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w / 2, h / 2), q = 2;
-    const c = document.createElement('canvas'), W = c.width = Math.ceil(w / q), H = c.height = Math.ceil(h / q), g = c.getContext('2d'), im = g.createImageData(W, H), d = im.data;
-    for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i += 4) {
-      const dx = (x + .5) * q - w / 2, dy = (y + .5) * q - h / 2, px = Math.abs(dx) - (w / 2 - r), py = Math.abs(dy) - (h / 2 - r);
-      const ax = Math.max(px, 0), ay = Math.max(py, 0), out = Math.hypot(ax, ay), deep = r - out - Math.min(Math.max(px, py), 0);
-      let nx = 0, ny = 0;
-      if (deep < rim) {
-        const t = Math.min(1, 1 - deep / rim), m = 1 - Math.sqrt(1 - t * t);
-        if (px > 0 && py > 0) { nx = ax / out * m; ny = ay / out * m; } else if (px > py) nx = m; else ny = m;
-      }
-      d[i] = 128 - Math.sign(dx) * nx * 127; d[i + 1] = 128 - Math.sign(dy) * ny * 127; d[i + 2] = 128; d[i + 3] = 255;
-    }
-    g.putImageData(im, 0, 0);
-    const id = 'lens' + ++n, f = make('filter', { id, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: w, height: h, 'color-interpolation-filters': 'sRGB' });
-    f.append(make('feImage', { href: c.toDataURL(), x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'm' }),
-      make('feDisplacementMap', { in: 'SourceGraphic', in2: 'm', scale: pull * 2, xChannelSelector: 'R', yChannelSelector: 'G' }));
-    defs.append(f); el.style.setProperty('--lens', `url(#${id})`); el._lens?.remove(); el._lens = f;
-  }
-  // ใช้กับแผ่นที่ทับจานในหน้าแรกเท่านั้น หน้านั้นไม่มีอะไรเคลื่อน จึงไม่ถ่วงการเลื่อนหน้า
-  const LENS = [['.card', { rim: 40, pull: 60 }]];
-  const sizes = canBend && new ResizeObserver(es => es.forEach(({ target: t }) => bend(t, LENS.find(([s]) => t.matches(s))[1])));
+  const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
+  // ขอบเจียที่หักภาพข้างหลัง ใช้เฉพาะแผ่นในหน้าแรกซึ่งไม่ต้องเลื่อน แผ่นอื่นใช้ขอบสว่างนิ่ง ๆ จาก CSS เพราะทำให้การเลื่อนหน้าช้าลงครึ่งหนึ่ง
+  if (fine) document.querySelectorAll('.card').forEach(e => { const b = document.createElement('span'); b.className = 'lens'; b.setAttribute('aria-hidden', 'true'); b.append(document.createElement('i')); e.append(b); });
 
   // แผ่นไหล: อ่านปุ่มที่เลือกจาก aria แล้วเลื่อนไปอยู่ใต้ปุ่มนั้น
   // ขอบหน้าไปก่อน ขอบหลังตามมา แผ่นจึงยืดแล้วหดเหมือนหยดน้ำ (เฉพาะตอนกดเลือก ไม่ใช่ตอนย่อขยายจอ)
@@ -90,8 +62,4 @@
     const [a, b] = s.checked ? ['3px', '21px'] : ['21px', '3px'];
     s.animate({ left: [a, s.checked ? '11px' : '3px', b], width: ['22px', '32px', '22px'], scale: ['1 1', '1 .84', '1.06 1.06', '1 1'] }, { duration: 260, easing: 'cubic-bezier(.3,.9,.4,1)', pseudoElement: '::after' });
   });
-
-  if (sizes) {
-    document.querySelectorAll('.card').forEach(e => sizes.observe(e));
-  }
 }

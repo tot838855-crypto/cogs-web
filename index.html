@@ -3,49 +3,20 @@
 <head>
 <meta charset="utf-8">
 <title>วิเคราะห์ COGS</title>
-<meta name="claude:search" content="COGS analyzer for a restaurant stock report, in Thai. Drop a myInventory Excel file and it works out food cost, paper cost, waste and variance against targets, and ranks the items missing from or in excess of recipe usage. A second tab estimates food cost before the report is final, from a stock count file and typed receipts. Liquid glass look: translucent panels with bright rims float over a fixed picture of chicken wings, fries and celery, with the cost share drawn on a glass plate.">
+<meta name="claude:search" content="COGS analyzer for a restaurant stock report, in Thai. Drop a myInventory Excel file and it works out food cost, paper cost, waste and variance against targets, and ranks the items missing from or in excess of recipe usage. A second tab estimates food cost before the report is final, from a stock count file and typed receipts. Liquid glass look: clear panels with bright rims float over dark green and amber layered glass waves, with the cost share drawn on a round glass gauge. Dark theme.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="อัปโหลดรายงานสต็อกจาก myInventory แล้วดู Food, Paper, COG, Waste และ Variance เทียบเป้าได้ทันที">
-<meta name="theme-color" content="#f3d98c" media="(prefers-color-scheme:light)">
-<meta name="theme-color" content="#0a2a20" media="(prefers-color-scheme:dark)">
+<meta name="theme-color" content="#04140f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500&display=swap">
-<link rel="stylesheet" href="style.css?v=f3cf3b5b">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css?v=e474baea">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
 <svg class="sr" aria-hidden="true" focusable="false"><defs>
-  <linearGradient id="gl" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#f59a35"/><stop offset="1" stop-color="#cf5316"/></linearGradient>
-  <linearGradient id="fr" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ffdf7e"/><stop offset="1" stop-color="#f2b234"/></linearGradient>
-  <linearGradient id="pl" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#dfe7dd"/></linearGradient>
-  <linearGradient id="st" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3f6f3"/><stop offset="1" stop-color="#9fb0a6"/></linearGradient>
-  <linearGradient id="mus" gradientUnits="userSpaceOnUse" x1="-190" y1="-190" x2="190" y2="190"><stop offset="0" stop-color="#ffd75c"/><stop offset="1" stop-color="#ff9f1a"/></linearGradient>
-  <linearGradient id="kra" gradientUnits="userSpaceOnUse" x1="-190" y1="-190" x2="190" y2="190"><stop offset="0" stop-color="#d08a4c"/><stop offset="1" stop-color="#a3541c"/></linearGradient>
-  <clipPath id="cIn"><circle r="212"/></clipPath><clipPath id="cOut"><path clip-rule="evenodd" d="M-600-600h1200v1200h-1200zM-212 0a212 212 0 1 0 424 0a212 212 0 1 0-424 0"/></clipPath><filter id="fog" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
-  <pattern id="ck" width="52" height="52" patternUnits="userSpaceOnUse"><path fill="#fffaf0" d="M0 0h52v52H0z"/><path fill="#ffc83d" d="M0 0h26v26H0zM26 26h26v26H26z"/></pattern>
-  <g id="drum">
-    <path fill="#f9ecd2" d="M-10 46-8 82c-13-1-16 17-4 20 3 10 21 10 24 0 12-3 9-21-4-20l2-36z"/><path fill="#dcc79d" d="M3 50 2 84c8 3 7 14 1 23 5 0 8-2 9-5 12-3 9-21-4-20l2-32z"/>
-    <path fill="url(#gl)" d="M0-94c35-2 58 36 53 77-4 32-26 46-36 78-5 11-29 11-34 0-9-32-33-46-37-78C-59-58-35-93 0-94z"/>
-    <path fill="#a63c0e" opacity=".55" d="M31-82c28 34 25 72 7 96C24 34 20 46 15 64c-5 6-17 6-25 3 14-20 32-42 40-76 6-28 7-52 1-73z"/>
-    <path fill="none" stroke="#ffd896" stroke-width="8" stroke-linecap="round" d="M-34-52c-5 16-4 30 3 42M-22-72l1-1"/>
-    <path fill="#8a2f0b" opacity=".5" d="M-8-40c6-4 13 0 11 6s-13 4-11-6zM2 6c5-3 10 1 8 6s-11 2-8-6zM-20 22c4-2 8 1 6 5s-9 1-6-5z"/>
-  </g>
-  <g id="flat">
-    <path fill="#f9ecd2" d="M-22-84c-8-14 6-22 13-12 6-9 20-2 13 12zM-14 78c-9 13 5 22 12 13 7 8 20 0 12-13z"/>
-    <path fill="url(#gl)" d="M-30-70C-20-92 20-92 32-68c12 32 9 76 0 128-8 28-46 28-58 4-14-42-18-96-4-134z"/>
-    <path fill="#a63c0e" opacity=".55" d="M20-82c26 20 24 70 12 142-7 24-32 28-46 16C14 66 26 22 24-22c0-24-1-42-4-60z"/>
-    <path fill="none" stroke="#ffd896" stroke-width="8" stroke-linecap="round" d="M-20-52c-5 22-5 42-2 60M-18 26l1 6"/>
-    <path fill="#8a2f0b" opacity=".5" d="M0-46c6-3 11 1 9 6s-12 2-9-6zM-4 34c5-3 11 1 8 6s-11 1-8-6z"/>
-  </g>
-  <g id="dip">
-    <circle cx="9" cy="13" r="62" fill="#000" opacity=".2"/><circle r="62" fill="url(#st)"/><circle r="52" fill="#d8cfb8"/><circle cx="2" cy="3" r="49" fill="#fffaf0"/>
-    <path fill="none" stroke="#eadfc4" stroke-width="7" stroke-linecap="round" d="M-24 8c-2-22 20-34 36-22s10 38-8 38-20-20-6-24"/>
-    <path fill="none" stroke="#4e9a51" stroke-width="5" stroke-linecap="round" d="m-28-16 4-3M22-26l4 3M28 14l-3 4M-14 32l5 1M8-36h3M-34 10l1 4M12 34l4-2"/>
-  </g>
-  <g id="fry"><rect x="-9" y="-68" width="18" height="136" rx="4" fill="url(#fr)"/><path fill="#fff0bd" d="M-5-62h4V60h-4z"/><path fill="#d98f1f" opacity=".5" d="M5-66h2c1 0 2 1 2 2V64c0 2-1 4-3 4H5z"/></g>
-  <g id="cel"><path fill="#a6d275" d="M-13-86c4-8 22-8 26 0l3 168c-2 8-30 8-32 0z"/><path fill="#7fb651" d="M5-90c4 1 7 2 8 4l3 168c-1 4-6 6-12 6z"/><path fill="none" stroke="#d3ecae" stroke-width="4" stroke-linecap="round" d="M-6-78-8 74"/></g>
-  <g id="car"><rect x="-11" y="-74" width="22" height="148" rx="6" fill="#ff9440"/><path fill="#dd6a1d" opacity=".6" d="M4-74h2c3 0 5 3 5 6V68c0 3-3 6-6 6H3z"/><path fill="#ffc08a" d="M-7-66h4V60h-4z"/></g>
+  <linearGradient id="mus" gradientUnits="userSpaceOnUse" x1="-190" y1="-190" x2="190" y2="190"><stop offset="0" stop-color="#ffd877"/><stop offset="1" stop-color="#ffa51f"/></linearGradient>
+  <linearGradient id="kra" gradientUnits="userSpaceOnUse" x1="-190" y1="-190" x2="190" y2="190"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#d9cfb8"/></linearGradient>
 </defs></svg>
 
 <div class="wall" aria-hidden="true"></div>
@@ -74,14 +45,6 @@
       <p id="loading">กำลังโหลดรอบที่บันทึกไว้…</p>
       <p class="keep" hidden>ไฟล์และยอดขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น คนอื่นที่เปิดลิงค์เดียวกันไม่เห็น</p>
     </div>
-    <svg id="scene" viewBox="0 0 700 700" aria-hidden="true" focusable="false">
-      <circle cx="372" cy="386" r="318" fill="#000" opacity=".24"/><circle cx="350" cy="350" r="318" fill="url(#pl)"/><circle cx="350" cy="350" r="262" fill="#eef3ec" stroke="#cfd9cd" stroke-width="3"/>
-      <g transform="rotate(-13 350 350)"><path fill="#000" opacity=".14" d="M172 178h380v380H172z"/><path fill="url(#ck)" d="M158 158h384v340l-44 44H158z"/><path fill="#e2a81f" d="m542 498-44 44v-44z"/></g>
-      <g transform="translate(206 196)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(-34) scale(1)"/></g><use href="#fry" transform="rotate(-34) scale(1)"/></g><g transform="translate(246 176)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(-12) scale(1.05)"/></g><use href="#fry" transform="rotate(-12) scale(1.05)"/></g><g transform="translate(290 168)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(8) scale(1)"/></g><use href="#fry" transform="rotate(8) scale(1)"/></g><g transform="translate(226 238)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(-58) scale(1)"/></g><use href="#fry" transform="rotate(-58) scale(1)"/></g><g transform="translate(270 212)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(24) scale(1.05)"/></g><use href="#fry" transform="rotate(24) scale(1.05)"/></g><g transform="translate(186 250)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(-20) scale(0.95)"/></g><use href="#fry" transform="rotate(-20) scale(0.95)"/></g><g transform="translate(322 196)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#fry" transform="rotate(38) scale(0.95)"/></g><use href="#fry" transform="rotate(38) scale(0.95)"/></g>
-      <g transform="translate(540 300)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#cel" transform="rotate(14) scale(0.95)"/></g><use href="#cel" transform="rotate(14) scale(0.95)"/></g><g transform="translate(580 340)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#car" transform="rotate(22) scale(0.95)"/></g><use href="#car" transform="rotate(22) scale(0.95)"/></g><g transform="translate(512 352)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#cel" transform="rotate(28) scale(0.9)"/></g><use href="#cel" transform="rotate(28) scale(0.9)"/></g>
-      <g transform="translate(206 392)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#flat" transform="rotate(-62) scale(1.12)"/></g><use href="#flat" transform="rotate(-62) scale(1.12)"/></g><g transform="translate(318 322)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#drum" transform="rotate(38) scale(1.12)"/></g><use href="#drum" transform="rotate(38) scale(1.12)"/></g><g transform="translate(246 498)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#drum" transform="rotate(-128) scale(1.15)"/></g><use href="#drum" transform="rotate(-128) scale(1.15)"/></g><g transform="translate(398 404)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#flat" transform="rotate(24) scale(1.12)"/></g><use href="#flat" transform="rotate(24) scale(1.12)"/></g><g transform="translate(372 526)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#drum" transform="rotate(152) scale(1.18)"/></g><use href="#drum" transform="rotate(152) scale(1.18)"/></g><g transform="translate(486 478)"><g opacity=".22" transform="translate(9 13)" style="filter:brightness(0)"><use href="#drum" transform="rotate(96) scale(1.08)"/></g><use href="#drum" transform="rotate(96) scale(1.08)"/></g>
-      <use href="#dip" transform="translate(446 226) scale(1.22)"/>
-    </svg>
   </section>
 
   <section id="top" hidden>
@@ -101,18 +64,17 @@
         </form>
       </div>
       <div class="dish" id="plate" role="img" aria-label="">
-        <svg class="under" viewBox="-262 -240 524 490" aria-hidden="true"><g clip-path="url(#cOut)"><g id="foods"><use href="#fry" transform="translate(-196 -128) rotate(-40) scale(1)"/><use href="#fry" transform="translate(-150 -168) rotate(-22) scale(1)"/><use href="#fry" transform="translate(-206 -70) rotate(-62) scale(.9)"/><use href="#cel" transform="translate(196 -120) rotate(34) scale(.95)"/><use href="#drum" transform="translate(-112 176) rotate(64) scale(.95)"/><use href="#drum" transform="translate(176 150) rotate(-58) scale(.85)"/></g></g><g clip-path="url(#cIn)"><use href="#foods" transform="scale(.88)" filter="url(#fog)" opacity=".9"/></g></svg>
-        <span class="lensDisc"></span>
+        <span class="disc"><span class="lens"><i></i></span></span>
         <svg viewBox="-262 -240 524 490" aria-hidden="true">
-          <circle r="170" class="well"/><circle r="170" pathLength="100" class="arc aFood" stroke="url(#mus)"/><circle r="170" pathLength="100" class="arc aPaper" stroke="url(#kra)"/>
+          <circle r="170" class="well"/><circle r="136" pathLength="1000" class="dial"/><circle r="133" pathLength="1000" class="dial ten"/><circle r="170" pathLength="100" class="arc aFood" stroke="url(#mus)"/><circle r="170" pathLength="100" class="arc aPaper" stroke="url(#kra)"/>
           <circle r="184" class="shine"/><circle r="190.5" class="edge"/><circle r="149.5" class="edge"/>
           <g class="tick"><path d="M0-142v-56"/></g><text class="tickT"></text>
           <text y="-50" class="pl1">ต้นทุนต่อยอดขาย</text><text y="26" class="plPct"></text>
-          <g class="plSplit"><circle cx="-106" cy="59" r="7" fill="#ffb81f"/><text x="-93" y="65" class="plF"></text><circle cx="17" cy="59" r="7" fill="#b8692c"/><text x="30" y="65" class="plP"></text></g>
+          <g class="plSplit"><circle cx="-106" cy="59" r="7" fill="#ffbf3d"/><text x="-93" y="65" class="plF"></text><circle cx="17" cy="59" r="7" fill="#f3ecdc"/><text x="30" y="65" class="plP"></text></g>
         </svg>
       </div>
     </div>
-    <div class="wrap"><div class="lines glass" id="lines"></div></div>
+    <div class="wrap"><div class="glass"><div class="lines" id="lines"></div></div></div>
   </section>
 
   <section id="ptop" hidden>
@@ -133,7 +95,7 @@
         </form>
       </div>
     </div>
-    <div class="wrap"><div class="lines glass" id="pLines"></div></div>
+    <div class="wrap"><div class="glass"><div class="lines" id="pLines"></div></div></div>
   </section>
 </div>
 
@@ -242,7 +204,7 @@
 <script src="vendor/xlsx.full.min.js" defer></script>
 <script src="engine.js?v=e0470696" defer></script>
 <script src="export.js?v=e304b6dc" defer></script>
-<script src="app.js?v=dad8cc1e" defer></script>
-<script src="glass.js?v=8a984516" defer></script>
+<script src="app.js?v=91c91b7a" defer></script>
+<script src="glass.js?v=13bc9ac7" defer></script>
 </body>
 </html>

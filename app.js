@@ -304,6 +304,7 @@ function attach() {
   pending = null; savePlans(); pView = '';
 }
 function emptyText(plan, r) {
+  if (!$('ePlate')) { const c = $('plate').cloneNode(true); c.id = 'ePlate'; $('empty').append(c); plate(c, { food: {}, paper: {}, total: { pct: null, target: COGS.TARGETS.total } }); } // หน้าปัดว่าง รอไฟล์
   const nb = a => a.map(x => `<span class="nb">${esc(x)}</span>`).join(' ');
   $('eHead').innerHTML = nb(!plan ? ['วางไฟล์สต็อก', 'แล้วดู COG ได้ทันที'] : r ? ['วางไฟล์ Closing', 'แล้วดู COG ล่วงหน้า'] : ['ดู COG ล่วงหน้า', 'ก่อนรายงานออก']);
   $('eLead').textContent = !plan ? 'รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนของหายหรือของเกิน จากรายงานไฟล์เดียว'
