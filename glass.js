@@ -29,8 +29,8 @@
       make('feDisplacementMap', { in: 'SourceGraphic', in2: 'm', scale: pull * 2, xChannelSelector: 'R', yChannelSelector: 'G' }));
     defs.append(f); el.style.setProperty('--lens', `url(#${id})`); el._lens?.remove(); el._lens = f;
   }
-  const LENS = [['.bar', { rim: 22, pull: 26 }], ['.tabs', { rim: 20, pull: 22 }], ['.lensDisc', { rim: 60, pull: 70 }],
-    ...(matchMedia('(pointer:coarse)').matches ? [] : [['.card', { rim: 40, pull: 60 }], ['.say', { rim: 34, pull: 46 }], ['.lines', { rim: 34, pull: 46 }]])]; // โทรศัพท์หักเหเฉพาะแผ่นเล็ก จะได้เลื่อนลื่น
+  // ใช้กับแผ่นที่ทับจานในหน้าแรกเท่านั้น หน้านั้นไม่มีอะไรเคลื่อน จึงไม่ถ่วงการเลื่อนหน้า
+  const LENS = [['.card', { rim: 40, pull: 60 }]];
   const sizes = canBend && new ResizeObserver(es => es.forEach(({ target: t }) => bend(t, LENS.find(([s]) => t.matches(s))[1])));
 
   // แผ่นไหล: อ่านปุ่มที่เลือกจาก aria แล้วเลื่อนไปอยู่ใต้ปุ่มนั้น
@@ -43,7 +43,7 @@
     box.classList.toggle('flow', !!go); box.classList.toggle('back', !!go && l < was);
     box.style.setProperty('--l', l + 'px'); box.style.setProperty('--e', r + 'px'); box.style.setProperty('--y', on.offsetTop + 'px'); box.style.setProperty('--h', on.offsetHeight + 'px');
     box._l = l; box._key = key;
-    if (go) box.animate({ scale: ['1 1', '1 .74', '1 1.1', '1 .96', '1 1'] }, { duration: 600, easing: 'ease-out', pseudoElement: '::before' });
+    if (go) box.animate({ scale: ['1 1', '1 .74', '1 1.1', '1 .96', '1 1'] }, { duration: 340, easing: 'ease-out', pseudoElement: '::before' });
   };
   const boxes = new ResizeObserver(es => new Set(es.map(e => e.target.closest('.seg,.tabs'))).forEach(b => slide(b)));
   const picks = new MutationObserver(ms => new Set(ms.map(m => m.target.closest('.seg,.tabs'))).forEach(b => slide(b, true)));
@@ -57,19 +57,19 @@
   const pop = (el, k = 1) => {
     if (still.matches || !el?.isConnected) return;
     const [x, y] = give(el).map(v => v * k), at = (a, b) => `${1 + x * a} ${1 + y * b}`;
-    el.animate({ scale: [at(1, -1), at(-.85, .95), at(.48, -.48), at(-.2, .2), '1 1'], offset: [0, .28, .54, .78, 1] }, { duration: 640, easing: 'ease-in-out' });
+    el.animate({ scale: [at(1, -1), at(-.85, .95), at(.48, -.48), at(-.2, .2), '1 1'], offset: [0, .24, .5, .76, 1], easing: 'cubic-bezier(.25,.6,.45,1)' }, { duration: 380 });
   };
   const drip = (el, x, y) => {
     if (still.matches || el.matches('.inputs button')) return;
     const b = el.getBoundingClientRect(), d = document.createElement('span'), size = 2 * Math.hypot(Math.max(x - b.left, b.right - x), Math.max(y - b.top, b.bottom - y));
     d.className = 'drip'; d.setAttribute('aria-hidden', 'true'); d.style.cssText = `left:${x - b.left}px;top:${y - b.top}px;width:${size}px;height:${size}px`;
-    el.append(d); d.addEventListener('animationend', () => d.remove()); setTimeout(() => d.remove(), 1200);
+    el.append(d); d.addEventListener('animationend', () => d.remove()); setTimeout(() => d.remove(), 900);
   };
   let held = null, since = 0;
   const release = spring => {
     const el = held; held = null; if (!el) return;
     // แตะเร็วก็ยังเห็นจังหวะยุบก่อนเด้ง
-    setTimeout(() => { el.classList.remove('press'); if (spring) pop(el); }, Math.max(0, 90 - (performance.now() - since)));
+    setTimeout(() => { el.classList.remove('press'); if (spring) pop(el); }, Math.max(0, 45 - (performance.now() - since)));
   };
   addEventListener('pointerdown', e => {
     if (e.button || !e.isPrimary) return;
@@ -88,12 +88,10 @@
   document.getElementById('groups').addEventListener('change', e => {
     const s = e.target.id && document.getElementById(e.target.id); if (still.matches || !s?.matches('.sw')) return;
     const [a, b] = s.checked ? ['3px', '21px'] : ['21px', '3px'];
-    s.animate({ left: [a, s.checked ? '11px' : '3px', b], width: ['22px', '32px', '22px'], scale: ['1 1', '1 .84', '1.06 1.06', '1 1'] }, { duration: 400, easing: 'cubic-bezier(.3,.9,.4,1)', pseudoElement: '::after' });
+    s.animate({ left: [a, s.checked ? '11px' : '3px', b], width: ['22px', '32px', '22px'], scale: ['1 1', '1 .84', '1.06 1.06', '1 1'] }, { duration: 260, easing: 'cubic-bezier(.3,.9,.4,1)', pseudoElement: '::after' });
   });
 
   if (sizes) {
-    const watch = () => LENS.forEach(([s]) => document.querySelectorAll(s).forEach(e => sizes.observe(e)));
-    watch();
-    const late = new MutationObserver(watch); late.observe(document.getElementById('pGrid'), { childList: true }); // จานของแท็บสองสร้างทีหลัง
+    document.querySelectorAll('.card').forEach(e => sizes.observe(e));
   }
 }

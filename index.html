@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&family=Mitr:wght@400;500&display=swap">
-<link rel="stylesheet" href="style.css?v=5165503f">
+<link rel="stylesheet" href="style.css?v=f3cf3b5b">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -22,6 +22,7 @@
   <linearGradient id="st" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3f6f3"/><stop offset="1" stop-color="#9fb0a6"/></linearGradient>
   <linearGradient id="mus" gradientUnits="userSpaceOnUse" x1="-190" y1="-190" x2="190" y2="190"><stop offset="0" stop-color="#ffd75c"/><stop offset="1" stop-color="#ff9f1a"/></linearGradient>
   <linearGradient id="kra" gradientUnits="userSpaceOnUse" x1="-190" y1="-190" x2="190" y2="190"><stop offset="0" stop-color="#d08a4c"/><stop offset="1" stop-color="#a3541c"/></linearGradient>
+  <clipPath id="cIn"><circle r="212"/></clipPath><clipPath id="cOut"><path clip-rule="evenodd" d="M-600-600h1200v1200h-1200zM-212 0a212 212 0 1 0 424 0a212 212 0 1 0-424 0"/></clipPath><filter id="fog" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="6"/></filter>
   <pattern id="ck" width="52" height="52" patternUnits="userSpaceOnUse"><path fill="#fffaf0" d="M0 0h52v52H0z"/><path fill="#ffc83d" d="M0 0h26v26H0zM26 26h26v26H26z"/></pattern>
   <g id="drum">
     <path fill="#f9ecd2" d="M-10 46-8 82c-13-1-16 17-4 20 3 10 21 10 24 0 12-3 9-21-4-20l2-36z"/><path fill="#dcc79d" d="M3 50 2 84c8 3 7 14 1 23 5 0 8-2 9-5 12-3 9-21-4-20l2-32z"/>
@@ -47,10 +48,7 @@
   <g id="car"><rect x="-11" y="-74" width="22" height="148" rx="6" fill="#ff9440"/><path fill="#dd6a1d" opacity=".6" d="M4-74h2c3 0 5 3 5 6V68c0 3-3 6-6 6H3z"/><path fill="#ffc08a" d="M-7-66h4V60h-4z"/></g>
 </defs></svg>
 
-<div class="wall" aria-hidden="true"><svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" focusable="false">
-  <use href="#drum" transform="translate(96 742) rotate(38) scale(2.5)"/><use href="#cel" transform="translate(1396 560) rotate(-18) scale(1.6)"/><use href="#car" transform="translate(1366 690) rotate(28) scale(1.7)"/><use href="#cel" transform="translate(1330 850) rotate(52) scale(1.6)"/>
-  <use href="#dip" transform="translate(52 250) scale(2)"/><use href="#flat" transform="translate(760 850) rotate(-64) scale(1.9)"/><use href="#fry" transform="translate(1392 190) rotate(-32) scale(1.9)"/><use href="#fry" transform="translate(600 70) rotate(60) scale(1.7)"/>
-</svg></div>
+<div class="wall" aria-hidden="true"></div>
 
 <claude-header class="bar" id="bar">
   <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-opacity=".3" stroke-width="6"/><path d="M16 5a11 11 0 0 1 9.5 16.5" fill="none" stroke="#ff9a1f" stroke-width="6" stroke-linecap="round"/></svg>
@@ -103,7 +101,7 @@
         </form>
       </div>
       <div class="dish" id="plate" role="img" aria-label="">
-        <svg class="under" viewBox="-262 -240 524 490" aria-hidden="true"><use href="#fry" transform="translate(-196 -128) rotate(-40) scale(1)"/><use href="#fry" transform="translate(-150 -168) rotate(-22) scale(1)"/><use href="#fry" transform="translate(-206 -70) rotate(-62) scale(.9)"/><use href="#cel" transform="translate(196 -120) rotate(34) scale(.95)"/><use href="#drum" transform="translate(-112 176) rotate(64) scale(.95)"/><use href="#drum" transform="translate(176 150) rotate(-58) scale(.85)"/></svg>
+        <svg class="under" viewBox="-262 -240 524 490" aria-hidden="true"><g clip-path="url(#cOut)"><g id="foods"><use href="#fry" transform="translate(-196 -128) rotate(-40) scale(1)"/><use href="#fry" transform="translate(-150 -168) rotate(-22) scale(1)"/><use href="#fry" transform="translate(-206 -70) rotate(-62) scale(.9)"/><use href="#cel" transform="translate(196 -120) rotate(34) scale(.95)"/><use href="#drum" transform="translate(-112 176) rotate(64) scale(.95)"/><use href="#drum" transform="translate(176 150) rotate(-58) scale(.85)"/></g></g><g clip-path="url(#cIn)"><use href="#foods" transform="scale(.88)" filter="url(#fog)" opacity=".9"/></g></svg>
         <span class="lensDisc"></span>
         <svg viewBox="-262 -240 524 490" aria-hidden="true">
           <circle r="170" class="well"/><circle r="170" pathLength="100" class="arc aFood" stroke="url(#mus)"/><circle r="170" pathLength="100" class="arc aPaper" stroke="url(#kra)"/>
@@ -245,6 +243,6 @@
 <script src="engine.js?v=e0470696" defer></script>
 <script src="export.js?v=e304b6dc" defer></script>
 <script src="app.js?v=dad8cc1e" defer></script>
-<script src="glass.js?v=ca3eac59" defer></script>
+<script src="glass.js?v=8a984516" defer></script>
 </body>
 </html>
