@@ -299,9 +299,12 @@ function again(b, ask, act) {
 const LINK = 'cogs-web:sheet', LB = { sale: 'ยอดขาย', waste: 'Waste' };
 let link = null, readSheet = null;
 const sheetAt = new Map();
+// sheetId มาจากลิงก์เชื่อมชีตเท่านั้น จำไว้แม้เลิกเชื่อม จะได้ใส่ตัวย่อสาขาแล้วกลับมาใช้ได้
+let sheetId = null;
 function setLink(v) {
-  link = v?.id && v?.tab ? { id: v.id, tab: v.tab } : null; sheetAt.clear(); readSheet = link && SALES.reader(link.id, SALES.web);
-  try { if (link) localStorage.setItem(LINK, JSON.stringify(link)); else localStorage.removeItem(LINK); } catch {}
+  sheetId = v?.id || sheetId; link = sheetId && v?.tab ? { id: sheetId, tab: v.tab } : null;
+  sheetAt.clear(); readSheet = link && SALES.reader(link.id, SALES.web);
+  try { if (sheetId) localStorage.setItem(LINK, JSON.stringify({ id: sheetId, tab: link?.tab || '' })); } catch {}
 }
 function sheetFor(center, start, end) {
   if (!link || !start || !end) return null;
@@ -317,17 +320,25 @@ const fromSheet = (t, k) => !t?.ready || (k === 'waste' && t.blank) ? null : t[k
 function fill(o, s) {
   if (!s?.t) return false; // กำลังโหลดหรือดึงไม่ได้: คงยอดเดิมไว้
   let changed = false;
+  if ((o.auto?.sale || o.auto?.waste) && !o.auto.by) { o.auto.by = link.tab; changed = true; }
   for (const k of ['sale', 'waste']) {
     const v = fromSheet(s.t, k), auto = !!o.auto?.[k];
     if ((o[k] != null && !auto && o[k] !== v) || (o[k] ?? null) === v && auto === (v != null)) continue;
-    o[k] = v; o.auto = { ...o.auto, [k]: v == null ? 0 : 1 }; changed = true;
+    o[k] = v; o.auto = { ...o.auto, [k]: v == null ? 0 : 1, by: link.tab }; changed = true;
   }
   return changed;
 }
+// เปลี่ยนไปใช้ตัวย่อของสาขาอื่น: ทิ้งยอดที่ดึงมาจากสาขาเดิมก่อน ไม่ให้ค้างถ้าแท็บใหม่ดึงไม่ได้
+function drop(o) {
+  if (!o.auto?.by) return false;
+  const now = SALES.codes(link.tab.toLowerCase()); if (SALES.codes(o.auto.by.toLowerCase()).some(c => now.includes(c))) return false;
+  for (const k of ['sale', 'waste']) if (o.auto[k]) o[k] = null;
+  delete o.auto; return true;
+}
 function syncSheet(r, p) {
   if (!link) return;
-  for (const x of recs.values()) if ((x === r || x.sale == null || x.auto?.sale) && fill(x, sheetOf(x))) store.saveRec(x.id);
-  if (p && fill(p, sheetPlan(r, p))) savePlans();
+  for (const x of recs.values()) { const d = drop(x), use = x === r || x.sale == null || x.auto?.sale; if ((use && fill(x, sheetOf(x))) || d) store.saveRec(x.id); }
+  if (p) { const d = drop(p); if (fill(p, sheetPlan(r, p)) || d) savePlans(); }
 }
 function sheetDone() {
   const f = document.activeElement?.id, p = plans[cur];
@@ -339,10 +350,10 @@ function sheetDone() {
 const dayRuns = a => a.reduce((o, d) => { const x = o.at(-1); if (x && COGS.addDays(x.end, 1) === d) x.end = d; else o.push({ start: d, end: d }); return o; }, []).map(x => span(x).replace(/ \d{4}$/, '')).join(', ');
 const SHEET_ERR = {
   offline: () => 'ไม่มีอินเทอร์เน็ต ยังดึงยอดจากชีตไม่ได้',
-  tab: e => `ไม่พบแท็บ “${e.tab}” ในชีต ตรวจตัวย่อหน้าแท็บ`,
+  tab: e => `ไม่พบแท็บ “${e.tab}” ในชีต ตรวจตัวย่อสาขา`,
   year: e => `แท็บ “${e.tab}” ในชีตเป็นของปีอื่น จึงไม่ดึงมาใช้`,
   store: (e, s) => `ไม่มีแท็บไหนชื่อร้านตรงกับ ${s.center} (${e.stores.join(', ')}) ใส่เฉพาะตัวย่อของสาขานี้`,
-  closed: () => 'เปิดชีตไม่ได้ ตรวจว่าลิงก์ถูก และชีตแชร์แบบ “ทุกคนที่มีลิงก์” ดูได้',
+  closed: () => 'เปิดชีตไม่ได้ ตรวจว่าชีตยังแชร์แบบ “ทุกคนที่มีลิงก์” ดูได้',
 };
 function sheetNote(o, s) {
   if (!link) return [];
@@ -361,20 +372,20 @@ function sheetNote(o, s) {
   return out;
 }
 function sheetForm() {
-  const put = (el, v) => { if (document.activeElement !== el && !el.dataset.typed) el.value = v; };
+  const el = $('gsTab'); if (document.activeElement !== el && !el.dataset.typed) el.value = link?.tab || '';
   $('gsSum').textContent = link ? `Google Sheet เชื่อมแล้ว (${link.tab})` : 'ดึงยอดขายกับ Waste จาก Google Sheet';
-  put($('gsUrl'), link ? `https://docs.google.com/spreadsheets/d/${link.id}/` : ''); put($('gsTab'), link?.tab || '');
-  $('gsOff').hidden = !link; $('gsGo').textContent = link ? 'บันทึกและดึงใหม่' : 'เชื่อมชีต';
+  $('gsHas').hidden = !sheetId; $('gsNone').hidden = !!sheetId;
+  $('gsOff').hidden = !link; $('gsGo').textContent = link ? 'บันทึก' : 'เชื่อมชีต';
 }
-const untyped = () => { for (const id of ['gsUrl', 'gsTab']) delete $(id).dataset.typed; };
-$('gsBox').addEventListener('input', e => { e.target.dataset.typed = 1; });
+$('gsTab').addEventListener('input', e => { e.target.dataset.typed = 1; });
+$('gsTab').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('gsGo').click(); } });
 $('gsGo').addEventListener('click', () => {
-  const id = SALES.linkId($('gsUrl').value), tab = SALES.codes($('gsTab').value).join(', ');
-  if (!id || !tab) { notice(id ? 'ใส่ตัวย่อหน้าแท็บก่อน เช่น ABC' : 'ลิงก์นี้ไม่ใช่ลิงก์ Google Sheet คัดลอกจากปุ่มแชร์ในชีตแล้ววางใหม่', true); return $(id ? 'gsTab' : 'gsUrl').focus(); }
-  untyped(); notice(''); setLink({ id, tab }); render();
+  const el = $('gsTab'), tab = SALES.codes(el.value.toUpperCase()).join(', ');
+  if (!tab) { notice('ใส่ตัวย่อสาขาก่อน เช่น ABC', true); return el.focus(); }
+  delete el.dataset.typed; el.blur(); notice(''); setLink({ tab }); render();
 });
 $('gsOff').addEventListener('click', () => {
-  untyped(); setLink(null); for (const r of recs.values()) if (r.auto) { delete r.auto; store.saveRec(r.id); }
+  delete $('gsTab').dataset.typed; setLink(null); for (const r of recs.values()) if (r.auto) { delete r.auto; store.saveRec(r.id); }
   for (const p of Object.values(plans)) delete p.auto; savePlans(); render();
 });
 for (const id of ['inputs', 'pInputs']) $(id).addEventListener('click', e => {
@@ -382,13 +393,14 @@ for (const id of ['inputs', 'pInputs']) $(id).addEventListener('click', e => {
   if (k === 'again') setLink(link); else { const o = id === 'inputs' ? rec() : plans[cur]; o[k] = null; if (o.auto) o.auto[k] = 0; }
   render();
 });
-// ลิงก์ตั้งค่า: …/#sheet=<รหัสชีต>&tab=ABC เปิดครั้งเดียวก็เชื่อมให้เลย
+// ลิงก์เชื่อมชีต: …/#sheet=<รหัสชีต>&tab=ABC เปิดครั้งเดียวก็เชื่อมให้ ไม่ใส่ tab ก็ได้ แล้วค่อยพิมพ์ตัวย่อสาขาในหน้าเว็บ
 function linkFromHash() {
   const q = new URLSearchParams(location.hash.slice(1)); if (!q.has('sheet')) return;
-  const id = SALES.linkId(q.get('sheet')), tab = SALES.codes(q.get('tab')).join(', ');
+  const id = SALES.linkId(q.get('sheet')), tab = SALES.codes(q.get('tab')).join(', ') || link?.tab;
   history.replaceState(null, '', location.pathname + location.search);
-  if (id && tab) { setLink({ id, tab }); notice(`เชื่อม Google Sheet แล้ว (แท็บ ${tab})\nเว็บจะใส่ยอดขายกับ Waste ตามวันที่ของไฟล์ให้เอง`); }
-  else notice('ลิงก์เชื่อมชีตไม่ครบ ต้องมีทั้งรหัสชีตและตัวย่อหน้าแท็บ', true);
+  if (!id) return notice('ลิงก์เชื่อมชีตไม่ครบ ขอลิงก์ใหม่จากคนที่ส่งให้', true);
+  setLink({ id, tab }); $('gs').open = !tab;
+  notice(tab ? `เชื่อม Google Sheet แล้ว (${tab})\nเว็บจะใส่ยอดขายกับ Waste ตามวันที่ของไฟล์ให้เอง` : 'เชื่อม Google Sheet แล้ว\nอัปโหลดไฟล์ แล้วใส่ตัวย่อสาขาใต้ช่องยอดขาย');
 }
 
 /* ---------- แท็บ COG ล่วงหน้า ---------- */
