@@ -30,6 +30,7 @@ const analyze = r => Object.assign(COGS.analyze(r, cfg, [...recs.values()].filte
 // กด "เสร็จ" แล้วค่าไปอยู่ที่เก็บกลาง ทุกเครื่องโหลดจากที่เดียวกัน ค่าที่ยังส่งไม่ได้เป็นฉบับร่างและมีป้ายบอก
 const KEPT = 'cogs-web:shared', SPOT = window.claude ? null : SHARE.place(location.hostname, location.pathname);
 let shared = null, vault = null, sharedAt = 0, sharedTs = '', sharedBad = false; // shared null = ยังไม่รู้ค่ากลาง, vault = กุญแจที่เข้ารหัสไว้
+let packed = null, book = null; // รายชื่อ Item ของทุกร้าน: packed = เข้ารหัสอยู่, book = เปิดแล้ว (เฉพาะตอนปลดล็อก)
 const clone = x => JSON.parse(JSON.stringify(x));
 function tidy(x) { // เหลือเฉพาะค่าที่ใช้ได้และต่างจากค่าตั้งต้น เรียงชื่อเสมอ จึงเทียบกันตรง ๆ ได้
   const all = (m, keep) => Object.fromEntries(Object.entries(m || {}).map(([k, v]) => { const o = {}; if (['food', 'paper', 'none'].includes(v?.bucket)) o.bucket = v.bucket; if (typeof v?.inVar === 'boolean') o.inVar = v.inVar; return [COGS.itemKey(k), o]; })
@@ -51,8 +52,8 @@ const sharedKept = () => { try { return JSON.parse(localStorage.getItem(KEPT) ||
 // รับค่ากลางที่อ่านหรือเขียนได้ ข้ามถ้าเก่ากว่าที่มีอยู่
 function take(x) {
   if (x.at && x.at < sharedTs) return false;
-  sharedTs = x.at || sharedTs; vault = x.key || null; const first = !shared || sharedBad, was = isDraft();
-  try { localStorage.setItem(KEPT, JSON.stringify({ groups: x.groups, items: x.items, key: x.key, at: x.at })); } catch {}
+  sharedTs = x.at || sharedTs; vault = x.key || null; packed = x.list || packed; const first = !shared || sharedBad, was = isDraft();
+  try { localStorage.setItem(KEPT, JSON.stringify({ groups: x.groups, items: x.items, key: x.key, list: packed, at: x.at })); } catch {}
   const moved = adopt(x); return moved || first || was !== isDraft();
 }
 async function loadShared() {
@@ -62,10 +63,17 @@ async function loadShared() {
 }
 const recheck = ms => { if (!document.hidden && Date.now() - sharedAt > ms) loadShared(); };
 addEventListener('visibilitychange', () => recheck(30e3)); setInterval(() => recheck(280e3), 60e3);
-// ส่งค่าที่แก้ให้ทุกสาขา: อ่านค่าล่าสุดก่อน แล้วใส่เฉพาะที่เครื่องนี้แก้
+// รวมชื่อ Item จากทุกไฟล์ในเครื่องนี้เข้าไปในรายชื่อ คืนจำนวนที่ยังไม่เคยมี
+const addLocal = b => { let n = 0; for (const r of recs.values()) for (const i of r.items) if (SHARE.note(b, COGS.itemKey(i.item), i.item, i.group, [r.center])) n++; return n; };
+const openList = async x => { try { return SHARE.bookRead(await SHARE.unseal(x, secret), COGS.itemKey); } catch { return new Map(); } };
+// ส่งค่าที่แก้ให้ทุกสาขา: อ่านค่าล่าสุดก่อน แล้วใส่เฉพาะที่เครื่องนี้แก้ พร้อมชื่อ Item ที่ยังไม่มีในรายชื่อรวม
 async function publish() {
-  const token = await SHARE.unseal(vault, secret), now = await SHARE.read(SPOT, token), t = tidy(now);
-  take(await SHARE.write(SPOT, token, { ...tidy(SHARE.merge(shared, tidy(cfg), t)), key: now.key }));
+  const pass = secret, token = await SHARE.unseal(vault, pass), now = await SHARE.read(SPOT, token), t = tidy(now), all = now.list ? await openList(now.list) : new Map(), had = SHARE.bookText(all);
+  for (const [k, e] of book || (packed ? await openList(packed) : [])) SHARE.note(all, k, e.item, e.group, e.at);
+  addLocal(all); const words = SHARE.bookText(all), x = { ...tidy(SHARE.merge(shared, tidy(cfg), t)), key: now.key, list: now.list };
+  if (words !== had) { x.list = await SHARE.seal(words, pass, now.key); if (SHARE.text(x).length > 6e4) x.list = now.list; }
+  else if (!isDraft()) return take(now);
+  take(await SHARE.write(SPOT, token, x)); book = all;
 }
 const WHY = { key: 'กุญแจใช้ไม่ได้แล้ว ต้องใส่กุญแจใหม่', busy: 'ระบบไม่ว่าง รอสักครู่แล้วกดเสร็จอีกครั้ง', broken: 'ที่เก็บค่ากลางเสียหาย แจ้งผู้ดูแลเว็บ', offline: 'ส่งไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วกดเสร็จอีกครั้ง' };
 
@@ -672,7 +680,8 @@ let free = false, freeT = 0, pinThen = null, secret = '', sending = false; // fr
 try { localStorage.removeItem('cogs-web:lock'); } catch {} // รหัสรุ่นเก่าที่แต่ละเครื่องตั้งเอง
 const tries = () => { try { return JSON.parse(localStorage.getItem(TRY) || 'null') || { n: 0, until: 0 }; } catch { return { n: 0, until: 0 }; } };
 const setTries = t => { try { t ? localStorage.setItem(TRY, JSON.stringify(t)) : localStorage.removeItem(TRY); } catch {} };
-const relock = () => { clearTimeout(freeT); free = false; secret = ''; if ($('adj').open) $('adj').close(); else if (A) render(); };
+const lockUp = () => { free = false; secret = ''; book = null; SHARE.forget(); };
+const relock = () => { clearTimeout(freeT); lockUp(); if ($('adj').open) $('adj').close(); else if (A) render(); };
 const stay = () => { clearTimeout(freeT); if (free) freeT = setTimeout(() => $('adj').open || sending ? stay() : relock(), IDLE); };
 async function codeOk(p) {
   const t = x => new TextEncoder().encode(x), k = await crypto.subtle.importKey('raw', t(p), 'PBKDF2', false, ['deriveBits']);
@@ -714,50 +723,67 @@ let adj = [], adjWas = null; // adj = แถวที่แสดง เรี�
 const BUCKET = [['food', 'Food'], ['paper', 'Paper'], ['none', 'ไม่นับ']];
 const adjSay = (t, bad) => { // บรรทัดบอกสถานะ และกล่องใส่กุญแจครั้งแรก
   const d = isDraft(), n = $('adjNote'); $('adjReset').hidden = shared ? !d : !Object.keys(cfg.items).length; $('keyBox').hidden = !shared || (!!vault && !keyBad);
-  n.textContent = t || (!shared ? '' : !d ? 'ตอนนี้ตรงกับค่าที่ทุกสาขาใช้' : vault && !keyBad ? 'กดเสร็จแล้วทุกสาขาจะใช้ค่านี้ทันที' : 'ค่าที่แก้ยังอยู่เฉพาะเครื่องนี้ ต้องตั้งกุญแจก่อน ปุ่มเสร็จจึงจะส่งให้ทุกสาขาได้');
+  n.textContent = t || (!shared ? '' : !d ? (freshN() && !keyBad ? `พบ Item ที่ยังไม่อยู่ในรายชื่อรวม ${freshN()} รายการ กดเสร็จเพื่อเก็บไว้ให้ทุกเครื่องเห็น` : 'ตอนนี้ตรงกับค่าที่ทุกสาขาใช้') : vault && !keyBad ? 'กดเสร็จแล้วทุกสาขาจะใช้ค่านี้ทันที' : 'ค่าที่แก้ยังอยู่เฉพาะเครื่องนี้ ต้องตั้งกุญแจก่อน ปุ่มเสร็จจึงจะส่งให้ทุกสาขาได้');
   n.classList.toggle('draft', d || !!bad); n.classList.toggle('bad', !!bad);
 };
-let keyBad = false;
+let keyBad = false, away = [], fresh = 0; // away = Item ที่ไม่มีในรายงานที่เปิดอยู่ แต่ร้านอื่นหรือรอบอื่นมี
+const freshN = () => vault && book ? fresh : 0;
+// แถวที่ n: ช่วงแรกคือ Item ของรายงานนี้ ต่อด้วย away
+const itemAt = n => { if (n < A.items.length) return A.items[n]; const e = away[n - A.items.length]; return { ...COGS.rule(e.group, cfg, e.item), item: e.item, group: e.group, at: e.at, away: true, loose: !e.group }; };
+const poolN = () => A.items.length + away.length;
+function pool() {
+  const all = new Map([...(book || [])].map(([k, e]) => [k, { ...e, at: new Set(e.at) }])); fresh = addLocal(all);
+  for (const k of Object.keys({ ...shared?.items, ...cfg.items })) SHARE.note(all, k, k, '', []); // ปรับไว้แล้วแต่ยังไม่รู้ว่าอยู่ร้านไหน
+  const here = new Set(A.items.map(i => COGS.itemKey(i.item)));
+  away = [...all].filter(([k]) => !here.has(k)).map(([, e]) => e).sort((a, b) => a.group.localeCompare(b.group) || a.item.localeCompare(b.item));
+  const shops = [...new Set([rec().center, ...[...all.values()].flatMap(e => [...e.at])])], keep = [$('adjG').value, $('adjC').value], opts = (first, m) => `<option value="">${first}</option>` + m.map(x => `<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  $('adjG').innerHTML = opts('ทุกกลุ่ม', [...new Set([...A.items, ...away].map(i => i.group).filter(Boolean))].sort()); $('adjC').innerHTML = opts(`ทุกร้าน (${shops.length})`, shops); $('adjC').hidden = shops.length < 2;
+  [$('adjG').value, $('adjC').value] = keep; for (const x of ['adjG', 'adjC']) if ($(x).selectedIndex < 0) $(x).value = '';
+  $('adjPool').textContent = shops.length > 1 ? `รวม ${poolN()} Item จาก ${shops.length} ร้าน` : SPOT ? 'อยากเห็น Item ของร้านอื่นด้วย ให้อัปโหลดไฟล์ของร้านนั้นในเว็บนี้ แล้วกดปรับแต่งอีกครั้ง' : '';
+}
 function adjSum() {
   const cell = (k, t) => { const l = A.line[k], w = adjWas.line[k], v = x => x.pct == null ? b0(x.baht) : pc(x.pct);
     return `<div class="${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>${t}</span><b>${v(l)}</b><small>${v(l) === v(w) && Math.abs(l.baht - w.baht) < .5 ? `${b0(l.baht)} บาท` : `เดิม ${v(w)}`}</small></div>`; };
   $('adjSum').innerHTML = cell('food', 'Food') + cell('paper', 'Paper') + cell('total', 'COG') + cell('variance', 'Variance');
-  $('adjN').textContent = `เฉพาะที่ปรับแล้ว (${owned(A)})`; adjSay();
+  $('adjN').textContent = `เฉพาะที่ปรับแล้ว (${owned(A) + away.filter(e => cfg.items[COGS.itemKey(e.item)]).length})`; adjSay();
 }
-const adjState = i => `<small>ใช้ ${b0(i.useB)}</small><div class="p3" role="group" aria-label="${esc(i.item)} นับใน">${BUCKET.map(([b, t]) => `<button type="button" data-b="${b}" aria-pressed="${i.bucket === b}">${t}</button>`).join('')}</div>`;
+const adjState = i => `<small>${i.away ? 'ไม่มีในไฟล์นี้' : `ใช้ ${b0(i.useB)}`}</small><div class="p3" role="group" aria-label="${esc(i.item)} นับใน">${BUCKET.map(([b, t]) => `<button type="button" data-b="${b}" aria-pressed="${i.bucket === b}">${t}</button>`).join('')}</div>`;
 function adjRows() {
   const q = $('adjQ').value.trim().toLowerCase(), g = $('adjG').value, only = $('adjOnly').checked;
-  adj = A.items.map((i, n) => n).filter(n => { const i = A.items[n]; return (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && (!only || i.set); })
-    .sort((a, b) => Math.abs(A.items[b].varB) - Math.abs(A.items[a].varB) || A.items[b].useB - A.items[a].useB);
-  $('adjList').innerHTML = adj.map(n => { const i = A.items[n];
-    return `<div class="ai${i.set ? ' set' : ''}" data-i="${n}"><div class="nm"><b>${esc(i.item)}</b><small>${esc(i.group)}<span class="tag">ปรับแล้ว</span></small></div><div class="use">${adjState(i)}</div>
-      <label class="var"><small>Var. ${b0(i.varB)}</small><input type="checkbox" class="sw" id="av${n}"${i.inVar ? ' checked' : ''} aria-label="รวม ${esc(i.item)} ใน Variance"></label></div>`; }).join('') || `<p class="none">${only ? 'ยังไม่ได้ปรับ Item ไหน' : 'ไม่พบรายการ'}</p>`;
+  const c = $('adjC').value, mine = c === rec().center, all = Array.from({ length: poolN() }, (_, n) => itemAt(n)), keys = c && !mine ? new Set([...recs.values()].filter(r => r.center === c).flatMap(r => r.items.map(i => COGS.itemKey(i.item)))) : null;
+  const inShop = i => { if (!c) return true; if (i.away) return i.at.has(c); if (mine) return true; const k = COGS.itemKey(i.item); return keys.has(k) || !!book?.get(k)?.at.has(c); };
+  adj = all.map((i, n) => n).filter(n => { const i = all[n]; return (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && (!only || i.set) && inShop(i); })
+    .sort((a, b) => { const x = all[a], y = all[b]; return x.away || y.away ? !!x.away - !!y.away || a - b : Math.abs(y.varB) - Math.abs(x.varB) || y.useB - x.useB; });
+  $('adjList').innerHTML = adj.map(n => { const i = all[n];
+    return `<div class="ai${i.set ? ' set' : ''}${i.away ? ' away' : ''}" data-i="${n}"><div class="nm"><b>${esc(i.item)}</b><small>${esc([i.group, i.away && [...i.at].join(', ')].filter(Boolean).join(' · '))}<span class="tag">ปรับแล้ว</span></small></div><div class="use">${adjState(i)}</div>
+      <label class="var"><small>${i.away ? 'Var.' : `Var. ${b0(i.varB)}`}</small><input type="checkbox" class="sw" id="av${n}"${i.inVar ? ' checked' : ''} aria-label="รวม ${esc(i.item)} ใน Variance"></label></div>`; }).join('') || `<p class="none">${only ? 'ยังไม่ได้ปรับ Item ไหน' : 'ไม่พบรายการ'}</p>`;
 }
 // เก็บเฉพาะค่าที่ต่างจากกลุ่ม กดกลับเป็นค่าเดิมแล้วรายการนั้นหายจาก "ปรับแล้ว" เอง
 function setItem(i, field, v) {
   if (!free) return;
   const k = COGS.itemKey(i.item), own = { ...cfg.items[k] };
-  if (COGS.rule(i.group, cfg)[field] === v) delete own[field]; else own[field] = v;
+  if (!i.loose && COGS.rule(i.group, cfg)[field] === v) delete own[field]; else own[field] = v;
   if (Object.keys(own).length) cfg.items[k] = own; else delete cfg.items[k];
   store.saveCfg(); A = analyze(rec()); adjSum();
-  document.querySelectorAll('#adjList .ai').forEach(e => { const x = A.items[e.dataset.i]; e.classList.toggle('set', x.set);
+  document.querySelectorAll('#adjList .ai').forEach(e => { const x = itemAt(+e.dataset.i); e.classList.toggle('set', x.set);
     e.querySelectorAll('[data-b]').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === x.bucket)); e.querySelector('.sw').checked = x.inVar; });
 }
 const adjShow = () => {
   adjWas = COGS.analyze(rec(), { ...cfg, ...before() }); $('adjReset').textContent = shared ? 'ยกเลิกที่แก้' : 'คืนค่าเดิมทั้งหมด'; if (SPOT) $('keyLink').href = SHARE.keyPage(SPOT); delete $('adjReset').dataset.o; $('adjQ').value = ''; $('adjOnly').checked = false;
-  $('adjG').innerHTML = $('fg').innerHTML; $('adjG').value = ''; adjSum(); adjRows();
+  $('adjG').value = $('adjC').value = ''; if (!packed) book ??= new Map(); pool(); adjSum(); adjRows();
+  if (packed && !book) { const pass = secret; openList(packed).then(b => { if (!$('adj').open || pass !== secret || book) return; book = b; pool(); adjSum(); adjRows(); }); }
   $('adj').showModal(); $('adj').querySelector('.adjBody').scrollTop = 0; $('adj').querySelector('.adjBody').focus();
 };
-$('adjOpen').addEventListener('click', () => !free ? pinAsk(adjShow) : adjShow());
-$('adjList').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setItem(A.items[b.closest('.ai').dataset.i], 'bucket', b.dataset.b); });
-$('adjList').addEventListener('change', e => { if (e.target.matches('.sw')) setItem(A.items[e.target.closest('.ai').dataset.i], 'inVar', e.target.checked); });
-$('adjQ').addEventListener('input', adjRows); $('adjG').addEventListener('change', adjRows); $('adjOnly').addEventListener('change', adjRows);
-$('adjReset').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อคืนค่าเดิม', () => { Object.assign(cfg, clone(before())); store.saveCfg(); A = analyze(rec()); adjSum(); adjRows(); }));
+$('adjOpen').addEventListener('click', () => { recheck(15e3); free ? adjShow() : pinAsk(adjShow); });
+$('adjList').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setItem(itemAt(+b.closest('.ai').dataset.i), 'bucket', b.dataset.b); });
+$('adjList').addEventListener('change', e => { if (e.target.matches('.sw')) setItem(itemAt(+e.target.closest('.ai').dataset.i), 'inVar', e.target.checked); });
+$('adjQ').addEventListener('input', adjRows); $('adjG').addEventListener('change', adjRows); $('adjC').addEventListener('change', adjRows); $('adjOnly').addEventListener('change', adjRows);
+$('adjReset').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อคืนค่าเดิม', () => { Object.assign(cfg, clone(before())); store.saveCfg(); A = analyze(rec()); pool(); adjSum(); adjRows(); }));
 $('adjDone').addEventListener('click', async () => {
-  if (sending) return; if (!isDraft() || !vault || keyBad) return $('adj').close();
-  const b = $('adjDone'); sending = true; b.disabled = true; b.textContent = 'กำลังส่ง…'; $('adjList').inert = true; adjSay('กำลังส่งให้ทุกสาขา…');
-  try { await publish(); $('adj').close(); notice('ใช้กับทุกสาขาแล้ว'); }
-  catch (e) { keyBad = e.code === 'key'; adjSay(WHY[e.code] || WHY.offline, true); $('adjNote').scrollIntoView({ block: 'nearest' }); }
+  const was = isDraft(); if (sending) return; if (!(was || freshN()) || !vault || keyBad) return $('adj').close();
+  const b = $('adjDone'); sending = true; b.disabled = true; b.textContent = 'กำลังส่ง…'; $('adjList').inert = true; adjSay(was ? 'กำลังส่งให้ทุกสาขา…' : 'กำลังเก็บรายชื่อ Item…');
+  try { await publish(); $('adj').close(); notice(was ? 'ใช้กับทุกสาขาแล้ว' : 'เก็บรายชื่อ Item ให้ทุกเครื่องแล้ว'); }
+  catch (e) { keyBad = e.code === 'key'; if (!was && !keyBad) { $('adj').close(); return notice('เก็บรายชื่อ Item ไม่สำเร็จ ครั้งหน้ากดเสร็จอีกครั้ง', true); } adjSay(WHY[e.code] || WHY.offline, true); $('adjNote').scrollIntoView({ block: 'nearest' }); }
   finally { sending = false; b.disabled = false; b.textContent = 'เสร็จ'; $('adjList').inert = false; }
 });
 // ออกโดยไม่กดเสร็จทั้งที่แก้ไว้: ถามก่อน จะได้ไม่มีค่าค้างอยู่เครื่องเดียว
@@ -768,11 +794,11 @@ $('adj').addEventListener('click', e => { if (e.target === e.currentTarget) adjS
 $('keyF').addEventListener('submit', async e => {
   e.preventDefault(); const b = $('keyOk'), i = $('keyIn'), say = t => { $('keyE').textContent = t; }; if (b.disabled) return;
   b.disabled = true; b.textContent = 'กำลังตรวจ…'; say('');
-  try { const x = await SHARE.install(SPOT, i.value.trim(), secret); i.value = ''; keyBad = false; vault = x.key; sharedTs = x.at; adjSay(isDraft() ? '' : 'ตั้งกุญแจแล้ว จากนี้กดเสร็จแล้วทุกสาขาใช้ค่านั้นทันที'); }
+  try { const x = await SHARE.install(SPOT, i.value.trim(), secret); i.value = ''; keyBad = false; vault = x.key; sharedTs = x.at; adjSay(isDraft() || freshN() ? '' : 'ตั้งกุญแจแล้ว จากนี้กดเสร็จแล้วทุกสาขาใช้ค่านั้นทันที'); }
   catch (x) { say({ kind: 'ไม่ใช่กุญแจแบบที่ใช้ได้ ต้องขึ้นต้นด้วย github_pat_', wide: 'กุญแจนี้แก้โค้ดเว็บได้ด้วย ไม่ปลอดภัย สร้างใหม่โดยให้สิทธิ์เฉพาะ Issues', key: 'กุญแจใช้ไม่ได้ ตรวจว่าเลือก repo นี้และให้สิทธิ์ Issues แบบ Read and write', busy: 'ระบบไม่ว่าง ลองอีกครั้งในอีกสักครู่', broken: WHY.broken }[x.code] || 'เชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'); }
   finally { b.disabled = false; b.textContent = 'บันทึกกุญแจ'; }
 });
-$('adj').addEventListener('close', () => { free = false; secret = ''; render(); if (!sharedAt) loadShared(); }); // ปิดหน้าต่างแล้วล็อกทันที
+$('adj').addEventListener('close', () => { lockUp(); render(); if (!sharedAt) loadShared(); }); // ปิดหน้าต่างแล้วล็อกทันที
 
 $('scope').addEventListener('click', e => { if (e.target.dataset.scope) { scope = e.target.dataset.scope; pick(e.target, () => A && tops()); } });
 $('rank').addEventListener('click', e => { if (e.target.dataset.n) { rankN = +e.target.dataset.n; try { localStorage.setItem('cogs-web:rank', rankN); } catch {} pick(e.target, () => A && tops()); } });
