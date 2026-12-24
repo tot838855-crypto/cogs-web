@@ -635,18 +635,18 @@ function mixPage(m) {
   const all = Object.values(mixes).sort(byDate), many = new Set(all.map(x => x.center)).size > 1; mixCur = m.id;
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x === m ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
   $('mWhere').textContent = [m.center, span(m)].filter(Boolean).join(' · ');
-  const best = a => [...a].sort((x, y) => y.qty - x.qty)[0], share = (q, t) => t > 0 ? q / t * 100 : null;
-  const say = (a, t, w) => a.length && t > 0 ? `<span class="nb">${esc(best(a).name)}</span> <span class="nb">${w} ${pc(share(best(a).qty, t))}</span>` : '';
+  const best = a => [...a].sort((x, y) => y.qty - x.qty)[0], share = (q, t) => t > 0 ? q / t * 100 : null, whole = v => v == null ? '–' : v > 0 && v < .5 ? '&lt;1%' : `${Math.round(v)}%`;
+  const say = (a, t, w) => a.length && t > 0 ? `<span class="nb">${esc(best(a).name)}</span> <span class="nb">${w} ${whole(share(best(a).qty, t))}</span>` : '';
   $('mHead').innerHTML = say(m.flavours, m.flavourTotal, 'ขายดีสุด') || say(m.proteins, m.proteinTotal, 'ขายดีสุด');
   const table = (el, title, a, t) => {
     const top = best(a)?.qty || 1, rows = [...a].sort((x, y) => mixSort === 'name' ? x.name.localeCompare(y.name) : y.qty - x.qty || x.name.localeCompare(y.name));
     el.innerHTML = `<thead><tr><th scope="col">${title}</th><th scope="col">${b0(t)}</th><th><span class="sr">สัดส่วน</span></th></tr></thead><tbody>${rows.map(x =>
-      `<tr><th scope="row">${esc(x.name)}<i style="width:${Math.max(0, x.qty) / top * 100}%"></i></th><td>${b0(x.qty)}</td><td>${pc(share(x.qty, t))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่พบในไฟล์นี้</td></tr>'}</tbody>`;
+      `<tr><th scope="row">${esc(x.name)}<i style="width:${Math.max(0, x.qty) / top * 100}%"></i></th><td>${b0(x.qty)}</td><td>${whole(share(x.qty, t))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่พบในไฟล์นี้</td></tr>'}</tbody>`;
   };
   table($('mFlav'), 'Top by Flavour', m.flavours, m.flavourTotal); table($('mProt'), 'Top by Protein', m.proteins, m.proteinTotal);
   const other = m.flavourTotal - m.flavours.reduce((t, x) => t + x.qty, 0);
-  $('mFlavN').textContent = other >= 1 && m.flavours.length ? `ยอดรวมมีตัวเลือกอื่นที่ไม่ใช่รสชาติอยู่ ${b0(other)} ครั้ง` : 'นับทุกครั้งที่ลูกค้าเลือกรส จานที่เลือกได้สองรสนับเป็นสองครั้ง';
-  $('mProtN').textContent = m.missing.length ? `ไม่พบ ${m.missing.join(', ')} ในไฟล์นี้` : 'ยอดตามกลุ่มในรายงาน คอมโบนับทั้งตัวคอมโบและจานข้างใน';
+  $('mFlavN').textContent = other >= 1 && m.flavours.length ? `ยอดรวมมีตัวเลือกอื่นที่ไม่ใช่รสชาติอยู่ ${b0(other)} ครั้ง` : '';
+  $('mProtN').textContent = m.missing.length ? `ไม่พบ ${m.missing.join(', ')} ในไฟล์นี้` : '';
   document.querySelectorAll('#mSort button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === mixSort));
 }
 $('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = e.target.dataset.s; pick(e.target, () => mixRec() && mixPage(mixRec())); } });
