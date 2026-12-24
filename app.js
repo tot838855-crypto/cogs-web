@@ -177,7 +177,7 @@ async function readFiles(files) {
     }
     if (location.hash !== '#plan') location.hash = '#plan';
   } else if (sold.length && !got.length) location.hash = '#mix';
-  else if (got.length && location.hash === '#mix') location.hash = '';
+  else if (got.length && /^#(mix|files)$/.test(location.hash)) location.hash = '';
   const okC = cnt && rec() ? `อ่านยอดนับแล้ว ${cnt.count.length} รายการ · นับ ${span({ start: plans[cur].date, end: plans[cur].date })} ถ้าเป็นวันอื่น แก้วันที่ได้ด้านล่าง` : '';
   const okM = sold.length ? `อ่านรายงานขายแล้ว · ${sold.map(span).join(', ')}` : '';
   notice([ok, okC, okM, ...bad].filter(Boolean).join('\n'), bad.length > 0);
@@ -189,7 +189,7 @@ async function readFiles(files) {
 /* ---------- แสดงผล ---------- */
 // ver เปลี่ยนทุกครั้งที่ข้อมูลเปลี่ยน แท็บที่วาดไว้แล้วและข้อมูลยังเหมือนเดิม แค่เปิดกลับมา ไม่วาดซ้ำ
 let ver = 0; const drawn = {};
-const marks = () => { const h = location.hash, on = h === '#plan' ? 'tab2' : h === '#mix' ? 'tab3' : 'tab1'; for (const id of ['tab1', 'tab2', 'tab3']) id === on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'); };
+const marks = () => { const h = location.hash, on = { '#plan': 'tab2', '#mix': 'tab3', '#files': 'tab4' }[h] || 'tab1'; for (const id of ['tab1', 'tab2', 'tab3', 'tab4']) id === on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'); };
 // ให้ปุ่มเริ่มเด้งก่อนหนึ่งเฟรม แล้วค่อยทำงานหนัก
 const soon = f => { let ran = 0; const go = () => ran++ || f(); requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 120); };
 // กดปุ่มในแถบเลือก: ย้ายแผ่นที่เลือกทันที แล้วค่อยวาดตาราง
@@ -198,6 +198,8 @@ function render(same) {
   if (same !== true) ver++;
   if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
   attach();
+  const files = location.hash === '#files'; $('fmain').hidden = !files; document.body.classList.toggle('atFiles', files);
+  if (files) { for (const id of ['empty', 'foot', 'pickBox', 'top', 'main', 'mmain', 'ptop', 'pmain']) $(id).hidden = true; document.body.classList.remove('blank'); marks(); return shelfPage(); }
   const mix = location.hash === '#mix', m = mix ? mixRec() : null;
   const r = rec(), on = !!r, plan = location.hash === '#plan', p = plan && on ? plans[cur] : null, show = mix ? !!m : plan ? !!p : on;
   $('empty').hidden = show; $('foot').hidden = !show; $('pickBox').hidden = mix ? !m : !on;
@@ -472,7 +474,7 @@ $('gsGo').addEventListener('click', async () => {
   // สาขาที่ยังไม่อยู่ในรายชื่อ: เครื่องที่เคยเชื่อมแล้วลองหาจากตัวย่อที่พิมพ์ตรง ๆ
   if (!got && !sheetId) { el.dataset.typed = 1; sheetForm(); notice(`ไม่พบสาขา “${typed}” ตรวจตัวสะกด หรือลองใช้ตัวย่อสาขา`, true); return el.focus(); }
   const tab = got ? got.hit.t : SALES.codes(typed.toUpperCase()).join(', ');
-  el.blur(); notice(''); setLink({ id: got?.id, dir: got?.all, tab, at: { ...spots, [c]: tab } });
+  el.blur(); notice(''); keepShelf(got); setLink({ id: got?.id, dir: got?.all, tab, at: { ...spots, [c]: tab } });
   if (tabOf(c) !== tab) notice(`ไฟล์นี้เป็นของ ${c} จึงใช้ยอดของสาขา ${tabOf(c)}`, true);
   render();
 });
@@ -651,6 +653,61 @@ function mixPage(m) {
 }
 $('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = e.target.dataset.s; pick(e.target, () => mixRec() && mixPage(mixRec())); } });
 $('mDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { delete mixes[mixCur]; mixCur = null; saveMix(); notice(''); render(); scrollTo({ top: 0 }); }));
+
+/* ---------- แท็บไฟล์ร้าน ---------- */
+// shelf = { dir, cats: [[หมวด, [[รหัสไฟล์, ชื่อที่แสดง, ชื่อไฟล์จริง]]]] } อยู่ในโค้ดแบบเข้ารหัสด้วยชื่อสาขา (branch.js)
+const SHELF = 'cogs-web:files', DRIVE = 'https://drive.google.com/'; let shelf = null, shelfAsk = null, fCat = '', fShown = null;
+try { const v = JSON.parse(localStorage.getItem(SHELF) || 'null'); if (v?.v === BRANCH.ver && v.x?.cats) shelf = v.x; } catch {}
+function keepShelf(got) {
+  if (!got?.files) return false;
+  shelf = got.files; try { localStorage.setItem(SHELF, JSON.stringify({ v: BRANCH.ver, x: shelf })); } catch {}
+  return true;
+}
+const fileKind = n => { const x = /\.([a-z]+)$/i.exec(n)?.[1].toLowerCase() || ''; return { pdf: 'PDF', xlsx: 'Excel', xls: 'Excel', pptx: 'PowerPoint', ppt: 'PowerPoint', docx: 'Word', doc: 'Word' }[x] || x.toUpperCase() || 'ไฟล์'; };
+const fileAt = id => { for (const [, a] of shelf?.cats || []) for (const f of a) if (f[0] === id) return f; return null; };
+function shelfPage() {
+  const name = link?.tab || dir?.[0]?.t;
+  // เครื่องที่เคยพิมพ์ชื่อสาขาแล้วไม่ต้องพิมพ์ซ้ำ
+  if (!shelf && name && !shelfAsk) shelfAsk = BRANCH.open(name).catch(() => null).then(got => { shelfAsk = keepShelf(got) ? null : 'no'; if (location.hash === '#files') shelfPage(); });
+  const wait = !shelf && shelfAsk && shelfAsk !== 'no';
+  $('fGate').hidden = !!shelf || !!wait; $('fBox').hidden = !shelf && !wait;
+  if (wait) { $('fList').innerHTML = '<p class="none">กำลังเปิดไฟล์…</p>'; return; }
+  if (!shelf || fShown === shelf) return;
+  fShown = shelf; const n = shelf.cats.reduce((t, [, a]) => t + a.length, 0); if (!shelf.cats.some(([c]) => c === fCat)) fCat = '';
+  $('fCats').innerHTML = [['', 'ทั้งหมด', n], ...shelf.cats.map(([c, a]) => [c, c, a.length])].map(([v, t, k]) => `<button type="button" data-c="${esc(v)}" aria-pressed="${v === fCat}">${esc(t)}<small>${k}</small></button>`).join('');
+  $('fAdd').href = `${DRIVE}drive/folders/${encodeURIComponent(shelf.dir)}`; shelfList();
+}
+function shelfList() {
+  const words = $('fQ').value.toLowerCase().split(/\s+/).filter(Boolean), hit = (f, c) => { const t = `${f[1]} ${f[2]} ${fileKind(f[2])} ${c}`.toLowerCase(); return words.every(w => t.includes(w)); };
+  $('fList').innerHTML = shelf.cats.filter(([c]) => !fCat || c === fCat).map(([c, a]) => [c, a.filter(f => hit(f, c))]).filter(([, a]) => a.length).map(([c, a]) =>
+    `<section><h2>${esc(c)}</h2><ul class="files">${a.map(([id, t, n]) => `<li><a class="file" href="${DRIVE}file/d/${encodeURIComponent(id)}/view" target="_blank" rel="noopener noreferrer" data-f="${esc(id)}"><span class="ph" data-k="${esc(fileKind(n))}"><img alt="" loading="lazy" referrerpolicy="no-referrer" src="${DRIVE}thumbnail?id=${encodeURIComponent(id)}&amp;sz=w480"></span><b>${esc(t)}</b><small>${esc(fileKind(n))}</small></a></li>`).join('')}</ul></section>`).join('')
+    || `<p class="none">ไม่พบไฟล์ชื่อนี้${fCat ? 'ในหมวดนี้' : ''}</p>`;
+}
+// ไฟล์ที่ไม่มีภาพหน้าปก ใช้ปกสำรองที่บอกชนิดไฟล์
+$('fList').addEventListener('error', e => { if (e.target.matches?.('.ph img')) e.target.remove(); }, true);
+$('fCats').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fCat = b.dataset.c; const s = $('fCats'); s.scrollTo({ left: b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); pick(b, shelfList); } });
+$('fQ').addEventListener('input', shelfList);
+$('fGate').addEventListener('submit', async e => {
+  e.preventDefault(); const el = $('fName'), b = $('fGo'), typed = el.value.trim(); if (b.disabled) return;
+  if (!typed) { $('fErr').textContent = 'พิมพ์ชื่อสาขาก่อน'; return el.focus(); }
+  b.disabled = true; b.textContent = 'กำลังเปิด…'; $('fErr').textContent = ''; const got = await BRANCH.open(typed).catch(() => null); b.disabled = false; b.textContent = 'เปิดไฟล์';
+  if (!keepShelf(got)) { $('fErr').textContent = `ไม่พบสาขา “${typed}” ตรวจตัวสะกด หรือลองใช้ตัวย่อสาขา`; return el.focus(); }
+  if (!link) setLink({ id: got.id, dir: got.all, tab: got.hit.t }); // พิมพ์ครั้งเดียวใช้กับยอดขายอัตโนมัติด้วย
+  el.value = ''; el.blur(); render();
+});
+const frame = (src, title) => { const f = document.createElement('iframe'); f.src = src; f.title = title; f.allowFullscreen = true; f.referrerPolicy = 'no-referrer'; return f; };
+$('fLive').addEventListener('click', () => {
+  const box = $('fFrame'), on = box.hidden; box.hidden = !on; $('fLive').setAttribute('aria-expanded', on); $('fLive').textContent = on ? 'ซ่อนโฟลเดอร์รวม' : 'ดูโฟลเดอร์รวม';
+  box.replaceChildren(...(on ? [frame(`${DRIVE}embeddedfolderview?id=${encodeURIComponent(shelf.dir)}#list`, 'โฟลเดอร์รวม')] : []));
+});
+$('fList').addEventListener('click', e => {
+  const a = e.target.closest('.file'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; const f = fileAt(a.dataset.f); if (!f) return;
+  e.preventDefault(); $('vT').textContent = f[1]; $('vN').textContent = f[2]; $('vOut').href = a.href; $('vGet').href = `${DRIVE}uc?export=download&id=${encodeURIComponent(f[0])}`;
+  $('vBody').replaceChildren(frame(`${DRIVE}file/d/${encodeURIComponent(f[0])}/preview`, f[1])); $('view').showModal();
+});
+$('vX').addEventListener('click', () => $('view').close());
+$('view').addEventListener('click', e => { if (e.target === $('view')) $('view').close(); });
+$('view').addEventListener('close', () => $('vBody').replaceChildren());
 
 /* ---------- การกดและพิมพ์ ---------- */
 $('file').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; readFiles(f); });
