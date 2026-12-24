@@ -274,7 +274,10 @@ function summary(r) {
 }
 
 const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? (shared ? 'ยังตรวจค่ากลางล่าสุดไม่ได้' : 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น') : ''].filter(Boolean).join(' · ');
-const useText = i => `ใช้จริง ${qty(i.actual)} · ระบบตัด ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
+const useText = i => { // ส่วนต่างใช้ Variance Quantity ตัวเดียวกับที่คิดเป็นบาท
+  const u = esc(i.unit.split('(')[0]), d = Math.abs(i.vari);
+  return `<bdi>ใช้จริง ${qty(i.actual)}</bdi> · <bdi>ระบบตัด ${qty(i.theo)} ${u}</bdi> · <strong class="${i.varB > 0 ? 'o' : 'u'}">${i.varB > 0 ? 'หายไป' : 'เกิน'} ${d < .01 ? +d.toPrecision(1) : qty(d)} ${u}</strong>`;
+};
 function tops() {
   const adjT = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง', shut = !free;
   $('adjOpen').innerHTML = (shut ? KEYHOLE : '') + adjT; $('adjOpen').setAttribute('aria-label', shut ? adjT + ' ล็อกอยู่ ต้องใส่รหัส' : adjT);
