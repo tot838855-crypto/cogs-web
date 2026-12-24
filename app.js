@@ -8,7 +8,7 @@ const b0 = v => sign(N0.format(v)), b2 = v => sign(N2.format(v)), q3 = v => sign
 const qty = v => sign(new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(v));
 const pc = v => v == null ? '–' : sign(N2.format(v)) + '%';
 const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-const SUB = { food: ['Food', 'วัตถุดิบ'], paper: ['Paper', 'บรรจุภัณฑ์'], total: ['COG รวม', 'Food + Paper'], waste: ['Waste', 'ของเสีย'], variance: ['Variance', 'ต่างจากสูตร'] };
+const SUB = { food: ['Food', 'วัตถุดิบ'], paper: ['Paper', 'บรรจุภัณฑ์'], total: ['COG รวม', 'Food + Paper'], waste: ['Waste', 'ของเสีย'], variance: ['Variance', 'ต่างจากระบบตัด'] };
 const NAME = { food: 'Food (วัตถุดิบ)', paper: 'Paper (บรรจุภัณฑ์)', total: 'COG รวม', waste: 'Waste (ของเสีย)', variance: 'Variance' };
 
 const recs = new Map();
@@ -274,7 +274,7 @@ function summary(r) {
 }
 
 const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? (shared ? 'ยังตรวจค่ากลางล่าสุดไม่ได้' : 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น') : ''].filter(Boolean).join(' · ');
-const useText = i => `ใช้จริง ${qty(i.actual)} · ตามสูตร ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
+const useText = i => `ใช้จริง ${qty(i.actual)} · ระบบตัด ${qty(i.theo)} ${esc(i.unit.split('(')[0])}`;
 function tops() {
   const adjT = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง', shut = !free;
   $('adjOpen').innerHTML = (shut ? KEYHOLE : '') + adjT; $('adjOpen').setAttribute('aria-label', shut ? adjT + ' ล็อกอยู่ ต้องใส่รหัส' : adjT);
@@ -289,7 +289,7 @@ function tops() {
       `<li class="it"><i class="${u ? 'u' : ''}"><s style="width:${Math.max(1.5, Math.abs(i.varB) / max * 100)}%"></s></i><em>${n + 1}</em><span>${esc(i.item)}${i.noRecipe ? '<span class="tag">ไม่ตัดสต็อก</span>' : ''}</span><b class="${c}">${amt(i.varB)}</b><small>${useText(i)}</small>${A.sale ? `<span class="pct ${c}">${ofSale(i.varB)}</span>` : ''}</li>`).join('')}</ol>` : '<p class="none">ไม่มีรายการ</p>'}</div>`;
   };
   $('tops').innerHTML = col('ของหาย', over) + col('ของเกิน', under, true);
-  $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าสูตร · ของเกิน = ใช้จริงน้อยกว่าสูตร (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (A.sale ? 'และ % ของยอดขาย ' : 'ใส่ยอดขายเพื่อดูเป็น % ') + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่ตัดสต็อก เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่ตัดสต็อกด้วย');
+  $('varNote').textContent = 'ของหาย = ใช้จริงมากกว่าระบบตัด · ของเกิน = ใช้จริงน้อยกว่าระบบตัด (ติดลบ) คิดเป็นบาทจากส่วนต่าง × ราคา ' + (A.sale ? 'และ % ของยอดขาย ' : 'ใส่ยอดขายเพื่อดูเป็น % ') + (scope === 'recipe' ? 'ไม่รวม Item ที่ไม่ตัดสต็อก เพราะยอดทั้งก้อนจะกลายเป็น Variance' : 'รวม Item ที่ไม่ตัดสต็อกด้วย');
   document.querySelectorAll('[data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === scope));
   document.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.n === rankN));
 }
@@ -299,10 +299,10 @@ const CHECKS = [
   ['fresh', 'Item ใหม่ที่ไม่เคยอยู่ในรอบก่อน', 'รวมในทุกยอดแล้ว ตรวจว่าราคาและสูตรถูกผูกครบ', i => [i.item, b2(i.useB) + ' บาท']],
   ['noRecipe', 'ใช้จริงแต่ไม่ตัดสต็อก (Theoretical = 0)', 'ต้นทุนทั้งก้อนกลายเป็น Variance ผูกสูตรในระบบก่อน แล้วค่อยไล่หาของที่หายจริง', i => [i.item, b2(i.varB) + ' บาท']],
   ['negative', 'ยอดใช้จริงติดลบ', 'นับปลายงวดได้มากกว่าของที่มี มักเกิดจากนับผิด หน่วยผิด หรือยังไม่คีย์รับของ', i => [i.item, `${qty(i.actual)} · ${b2(i.useB)} บาท`]],
-  ['noUse', 'มียอดตามสูตรแต่ไม่มียอดใช้จริง', 'อาจยังไม่ได้นับ หรือสูตรผูกผิดรายการ', i => [i.item, `ตามสูตร ${q3(i.theo)}`]],
+  ['noUse', 'มียอดระบบตัดแต่ไม่มียอดใช้จริง', 'อาจยังไม่ได้นับ หรือสูตรผูกผิดรายการ', i => [i.item, `ระบบตัด ${q3(i.theo)}`]],
   ['noPrice', 'ราคาเป็น 0 แต่มีการใช้', 'ต้นทุนของรายการนี้หายไปจาก COG', i => [i.item, `ใช้ ${qty(i.actual)}`]],
   ['balance', 'ยอดคงเหลือไม่ลงตัว', 'เปิด + รับ + โอน + ผลิต − ใช้จริง ไม่เท่ากับยอดปิดในไฟล์', i => [i.item, `ปิด ${qty(i.close)}`]],
-  ['varBad', 'Variance ในไฟล์ไม่เท่ากับ ใช้จริง − ตามสูตร', 'ใช้ตัวเลข Variance จากไฟล์ตามเดิม', i => [i.item, qty(i.vari)]],
+  ['varBad', 'Variance ในไฟล์ไม่เท่ากับ ใช้จริง − ระบบตัด', 'ใช้ตัวเลข Variance จากไฟล์ตามเดิม', i => [i.item, qty(i.vari)]],
   ['dup', 'ชื่อ Item ซ้ำในกลุ่มเดียวกัน', 'ทุกแถวถูกรวมในยอด ตรวจว่าไม่ได้นับซ้ำ', i => [i.item, b2(i.useB) + ' บาท']],
 ];
 const opened = new Set(['newGroup']);
@@ -318,7 +318,7 @@ function groups() {
   const shut = !free, dis = shut ? ' disabled' : '', bar = $('gLock');
   bar.firstElementChild.innerHTML = (shut ? KEYHOLE + 'ประเภทและ Variance ล็อกอยู่' : 'ปลดล็อกแล้ว แก้ประเภทและ Variance ได้') + (isDraft() ? ' · ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : shared && !sharedBad ? ' · ใช้ค่าเดียวกันทุกสาขา' : ''); if (!sending) bar.lastElementChild.textContent = shut ? 'ใส่รหัส' : isDraft() && vault ? 'เสร็จ' : 'ล็อก';
   const max = Math.max(1, ...A.groups.map(g => g.useB)), p = v => A.sale ? pc(v / A.sale * 100) : '–', T = A.line;
-  $('groups').innerHTML = `<thead><tr><th class="l">กลุ่ม</th><th class="l">ประเภท</th><th>นับใน Variance</th><th>Item</th><th>ใช้จริง (บาท)</th><th>% ยอดขาย</th><th>ตามสูตร (บาท)</th><th>Variance (บาท)</th></tr></thead><tbody>${A.groups.map((g, i) => {
+  $('groups').innerHTML = `<thead><tr><th class="l">กลุ่ม</th><th class="l">ประเภท</th><th>นับใน Variance</th><th>Item</th><th>ใช้จริง (บาท)</th><th>% ยอดขาย</th><th>ระบบตัด (บาท)</th><th>Variance (บาท)</th></tr></thead><tbody>${A.groups.map((g, i) => {
     const k = esc(g.group.toLowerCase());
     return `<tr${g.useB || g.varB ? '' : ' class="idle"'}><td class="l">${esc(g.group)}${g.isNew ? '<span class="tag">กลุ่มใหม่</span>' : ''}${g.own ? `<span class="tag">ปรับราย Item ${g.own}</span>` : ''}</td>
     <td class="l"><select id="gb${i}"${dis} data-g="${k}" aria-label="ประเภทของ ${esc(g.group)}"><option value="food"${g.bucket === 'food' ? ' selected' : ''}>Food</option><option value="paper"${g.bucket === 'paper' ? ' selected' : ''}>Paper</option></select></td>
@@ -562,7 +562,7 @@ const tagOf = (x, p) => p.guess[x.item] ? 'Receive เป็นค่าปร�
 const cells = x => [qty(x.open), qty(x.close), qty(x.actual), qty(x.theo), b0(x.varB), b0(x.useB)];
 const tone = x => x.varB >= 1 ? 'c c1 o' : x.varB <= -1 ? 'c c1 u' : 'c c1';
 function planTable(p) {
-  $('plist').innerHTML = `<thead><tr><th class="nm l">Item</th><th class="d">Receive</th><th>ยกมา</th><th>Closing</th><th>ใช้จริง</th><th>ตามสูตร<br>(ประเมิน)</th><th class="c c1">Var. (บาท)</th><th class="c">Use (บาท)</th></tr></thead><tbody>${pRows.map(i => {
+  $('plist').innerHTML = `<thead><tr><th class="nm l">Item</th><th class="d">Receive</th><th>ยกมา</th><th>Closing</th><th>ใช้จริง</th><th>ระบบตัด<br>(ประเมิน)</th><th class="c c1">Var. (บาท)</th><th class="c">Use (บาท)</th></tr></thead><tbody>${pRows.map(i => {
     const x = F.rows[i], c = cells(x), t = tagOf(x, p), v = p.recv[x.item];
     return `<tr data-i="${i}"><td class="nm l">${esc(x.item)}<span class="tag"${t ? '' : ' hidden'}>${t}</span></td><td class="d"><input id="rv${i}" data-r="${i}" inputmode="decimal" autocomplete="off" aria-label="Receive ${esc(x.item)}" value="${v == null ? '' : esc(qty(v))}" placeholder="${x.guess != null ? '~' + qty(near(x.guess)) : '0'}"> <small>${esc(x.unit.split('(')[0])}</small></td>${c.map((y, n) => `<td class="${n === 4 ? tone(x) : n === 5 ? 'c' : ''}">${y}</td>`).join('')}</tr>`;
   }).join('') || '<tr><td class="l" colspan="8">ไม่พบรายการ</td></tr>'}</tbody>`;
