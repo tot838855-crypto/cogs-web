@@ -27,9 +27,10 @@
     box._l = l; box._w = w; box._key = key;
     if (go) flow(box, ...from, l, w);
   };
-  const boxes = new ResizeObserver(es => new Set(es.map(e => e.target.closest('.seg,.tabs'))).forEach(b => slide(b)));
-  const picks = new MutationObserver(ms => new Set(ms.map(m => m.target.closest('.seg,.tabs'))).forEach(b => slide(b, true)));
-  document.querySelectorAll('.seg,.tabs').forEach(b => { b.classList.add('slides'); boxes.observe(b); [...b.children].forEach(c => boxes.observe(c)); picks.observe(b, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-current'] }); });
+  const boxes = new ResizeObserver(es => new Set(es.map(e => e.target.closest('.seg,.tabs')).filter(Boolean)).forEach(b => slide(b)));
+  const picks = new MutationObserver(ms => new Set(ms.map(m => m.target.closest('.seg,.tabs')).filter(Boolean)).forEach(b => slide(b, true)));
+  const fills = new MutationObserver(ms => new Set(ms.map(m => m.target)).forEach(b => { [...b.children].forEach(c => boxes.observe(c)); slide(b); })); // แถบที่สร้างปุ่มใหม่ทีหลัง (หมวดไฟล์)
+  document.querySelectorAll('.seg,.tabs').forEach(b => { b.classList.add('slides'); boxes.observe(b); [...b.children].forEach(c => boxes.observe(c)); fills.observe(b, { childList: true }); picks.observe(b, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-current'] }); });
 
   /* ---------- กดปุ่ม: ยุบตามนิ้ว แสงกระจายจากจุดที่แตะ แล้วเด้งคืน ---------- */
   const PRESS = '.btn,.drop,.seg button,.p3 button,.tabs a,.inputs button,summary';

@@ -655,15 +655,20 @@ $('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = 
 $('mDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { delete mixes[mixCur]; mixCur = null; saveMix(); notice(''); render(); scrollTo({ top: 0 }); }));
 
 /* ---------- แท็บไฟล์ร้าน ---------- */
-// shelf = { dir, cats: [[หมวด, [[รหัสไฟล์, ชื่อที่แสดง, ชื่อไฟล์จริง]]]] } อยู่ในโค้ดแบบเข้ารหัสด้วยชื่อสาขา (branch.js)
-const SHELF = 'cogs-web:files', DRIVE = 'https://drive.google.com/'; let shelf = null, shelfAsk = null, fCat = '', fShown = null;
-try { const v = JSON.parse(localStorage.getItem(SHELF) || 'null'); if (v?.v === BRANCH.ver && v.x?.cats) shelf = v.x; } catch {}
-function keepShelf(got) {
-  if (!got?.files) return false;
-  shelf = got.files; try { localStorage.setItem(SHELF, JSON.stringify({ v: BRANCH.ver, x: shelf })); } catch {}
-  return true;
+// base = หมวดที่จัดไว้ อยู่ในโค้ดแบบเข้ารหัสด้วยชื่อสาขา (branch.js) · live = รายชื่อล่าสุดจากโฟลเดอร์ · shelf = สองอย่างรวมกัน (files.js)
+const SHELF_KEPT = 'cogs-web:files', DRIVE = 'https://drive.google.com/'; let base = null, live = null, liveAt = 0, shelf = null, shelfAsk = null, fCat = '', fShown = '';
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const stack = () => { shelf = base && SHELF.merge(base, live, today()); try { localStorage.setItem(SHELF_KEPT, JSON.stringify({ v: BRANCH.ver, x: base, live })); } catch {} };
+try { const v = JSON.parse(localStorage.getItem(SHELF_KEPT) || 'null'); if (v?.v === BRANCH.ver && v.x?.cats) { base = v.x; live = v.live || null; stack(); } } catch {}
+function keepShelf(got) { if (!got?.files) return false; base = got.files; stack(); return true; }
+async function loadLive() {
+  if (!SPOT || !base || Date.now() - liveAt < 6e4) return; liveAt = Date.now();
+  try {
+    const r = await fetch(`https://raw.githubusercontent.com/${SPOT.owner}/${SPOT.repo}/files/files.json`, { cache: 'no-cache' }), x = r.ok && await SHELF.open(base.dir, await r.text());
+    if (x && x.files.length && JSON.stringify(x) !== JSON.stringify(live)) { live = x; stack(); if (location.hash === '#files') shelfPage(); }
+  } catch {}
 }
-const fileKind = n => { const x = /\.([a-z]+)$/i.exec(n)?.[1].toLowerCase() || ''; return { pdf: 'PDF', xlsx: 'Excel', xls: 'Excel', pptx: 'PowerPoint', ppt: 'PowerPoint', docx: 'Word', doc: 'Word' }[x] || x.toUpperCase() || 'ไฟล์'; };
+document.addEventListener('visibilitychange', () => { if (!document.hidden && location.hash === '#files') loadLive(); });
 const fileAt = id => { for (const [, a] of shelf?.cats || []) for (const f of a) if (f[0] === id) return f; return null; };
 function shelfPage() {
   const name = link?.tab || dir?.[0]?.t;
@@ -672,15 +677,16 @@ function shelfPage() {
   const wait = !shelf && shelfAsk && shelfAsk !== 'no';
   $('fGate').hidden = !!shelf || !!wait; $('fBox').hidden = !shelf && !wait;
   if (wait) { $('fList').innerHTML = '<p class="none">กำลังเปิดไฟล์…</p>'; return; }
-  if (!shelf || fShown === shelf) return;
-  fShown = shelf; const n = shelf.cats.reduce((t, [, a]) => t + a.length, 0); if (!shelf.cats.some(([c]) => c === fCat)) fCat = '';
+  if (!shelf) return; loadLive();
+  const key = JSON.stringify(shelf); if (fShown === key) return;
+  fShown = key; $('fSay').textContent = live ? 'ขึ้นเป็นการ์ดเองภายในราว 1 ชั่วโมง ถ้ารีบ ดูในโฟลเดอร์รวมได้ทันที' : 'ไฟล์ใหม่ขึ้นในโฟลเดอร์รวมทันที'; const n = shelf.cats.reduce((t, [, a]) => t + a.length, 0); if (!shelf.cats.some(([c]) => c === fCat)) fCat = '';
   $('fCats').innerHTML = [['', 'ทั้งหมด', n], ...shelf.cats.map(([c, a]) => [c, c, a.length])].map(([v, t, k]) => `<button type="button" data-c="${esc(v)}" aria-pressed="${v === fCat}">${esc(t)}<small>${k}</small></button>`).join('');
   $('fAdd').href = `${DRIVE}drive/folders/${encodeURIComponent(shelf.dir)}`; shelfList();
 }
 function shelfList() {
-  const words = $('fQ').value.toLowerCase().split(/\s+/).filter(Boolean), hit = (f, c) => { const t = `${f[1]} ${f[2]} ${fileKind(f[2])} ${c}`.toLowerCase(); return words.every(w => t.includes(w)); };
+  const words = $('fQ').value.toLowerCase().split(/\s+/).filter(Boolean), hit = (f, c) => { const t = `${f[1]} ${f[2]} ${SHELF.kindOf(f)} ${c}${f[4] ? ' ใหม่' : ''}`.toLowerCase(); return words.every(w => t.includes(w)); };
   $('fList').innerHTML = shelf.cats.filter(([c]) => !fCat || c === fCat).map(([c, a]) => [c, a.filter(f => hit(f, c))]).filter(([, a]) => a.length).map(([c, a]) =>
-    `<section><h2>${esc(c)}</h2><ul class="files">${a.map(([id, t, n]) => `<li><a class="file" href="${DRIVE}file/d/${encodeURIComponent(id)}/view" target="_blank" rel="noopener noreferrer" data-f="${esc(id)}"><span class="ph" data-k="${esc(fileKind(n))}"><img alt="" loading="lazy" referrerpolicy="no-referrer" src="${DRIVE}thumbnail?id=${encodeURIComponent(id)}&amp;sz=w480"></span><b>${esc(t)}</b><small>${esc(fileKind(n))}</small></a></li>`).join('')}</ul></section>`).join('')
+    `<section><h2>${esc(c)}</h2><ul class="files">${a.map(f => [f, SHELF.links(f), esc(SHELF.kindOf(f))]).map(([f, l, k]) => `<li><a class="file" href="${esc(l.view)}" target="_blank" rel="noopener noreferrer" data-f="${esc(f[0])}"><span class="ph" data-k="${k}"><img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(l.cover)}"></span><b>${esc(f[1])}</b><small>${k}${f[4] ? '<span class="new">ใหม่</span>' : ''}</small></a></li>`).join('')}</ul></section>`).join('')
     || `<p class="none">ไม่พบไฟล์ชื่อนี้${fCat ? 'ในหมวดนี้' : ''}</p>`;
 }
 // ไฟล์ที่ไม่มีภาพหน้าปก ใช้ปกสำรองที่บอกชนิดไฟล์
@@ -702,8 +708,8 @@ $('fLive').addEventListener('click', () => {
 });
 $('fList').addEventListener('click', e => {
   const a = e.target.closest('.file'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; const f = fileAt(a.dataset.f); if (!f) return;
-  e.preventDefault(); $('vT').textContent = f[1]; $('vN').textContent = f[2]; $('vOut').href = a.href; $('vGet').href = `${DRIVE}uc?export=download&id=${encodeURIComponent(f[0])}`;
-  $('vBody').replaceChildren(frame(`${DRIVE}file/d/${encodeURIComponent(f[0])}/preview`, f[1])); $('view').showModal();
+  e.preventDefault(); $('vT').textContent = f[1]; $('vN').textContent = f[2]; const l = SHELF.links(f); $('vOut').href = l.view; $('vGet').href = l.get;
+  $('vBody').replaceChildren(frame(l.show, f[1])); $('view').showModal();
 });
 $('vX').addEventListener('click', () => $('view').close());
 $('view').addEventListener('click', e => { if (e.target === $('view')) $('view').close(); });

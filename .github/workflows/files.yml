@@ -1,0 +1,25 @@
+name: files list
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/**', files.js]
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: files-list
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node .github/files.mjs
+        env:
+          FOLDER: ${{ secrets.FOLDER }}
+          GH: ${{ github.token }}
