@@ -376,19 +376,23 @@ const LINK = 'cogs-web:sheet';
 let link = null, readSheet = null;
 const sheetAt = new Map();
 // sheetId มาจากลิงก์เชื่อมชีตเท่านั้น จำไว้แม้เลิกเชื่อม จะได้ใส่ตัวย่อสาขาแล้วกลับมาใช้ได้
-let sheetId = null;
+let sheetId = null, dir = null, spots = {}; // dir = รายชื่อสาขาทั้งหมด (รู้หลังพิมพ์ชื่อสาขาถูก), spots = ชื่อร้านในไฟล์ → ตัวย่อที่พิมพ์ไว้
+// เครื่องเดียวเปิดไฟล์ได้หลายสาขา แต่ละไฟล์ใช้ยอดของร้านตัวเอง ดูจากชื่อร้านในไฟล์ก่อน แล้วจึงดูที่พิมพ์ไว้
+const dirOf = c => dir?.find(b => SALES.same(b.s, c)) || null;
+const tabOf = c => !link ? '' : dirOf(c)?.t || spots[c] || (dir ? '' : link.tab);
 function setLink(v) {
   ver++;
-  sheetId = v?.id || sheetId; link = sheetId && v?.tab ? { id: sheetId, tab: v.tab } : null;
+  if (v?.id && v.id !== sheetId) { dir = null; spots = {}; }
+  sheetId = v?.id || sheetId; dir = v?.dir || dir; spots = v?.at || spots; link = sheetId && v?.tab ? { id: sheetId, tab: v.tab } : null;
   sheetAt.clear(); readSheet = link && SALES.reader(link.id, SALES.web);
-  try { if (sheetId) localStorage.setItem(LINK, JSON.stringify({ id: sheetId, tab: link?.tab || '' })); } catch {}
+  try { if (sheetId) localStorage.setItem(LINK, JSON.stringify({ id: sheetId, tab: link?.tab || '', ...(dir && { dir }), at: spots })); } catch {}
 }
 function sheetFor(center, start, end) {
-  if (!link || !start || !end) return null;
+  const tab = tabOf(center); if (!tab || !start || !end) return null;
   const k = [center, start, end].join('|'), mine = readSheet; let s = sheetAt.get(k);
   if (!s) {
-    sheetAt.set(k, s = { busy: true, center, end });
-    mine(link.tab, center, start, end).then(t => { s.t = t; }, e => { s.e = e; }).then(() => { s.busy = false; if (mine === readSheet) sheetDone(); });
+    sheetAt.set(k, s = { busy: true, center, end, tab });
+    mine(tab, center, start, end).then(t => { s.t = t; }, e => { s.e = e; }).then(() => { s.busy = false; if (mine === readSheet) sheetDone(); });
   }
   return s;
 }
@@ -397,25 +401,25 @@ const fromSheet = (t, k) => !t?.ready || (k === 'waste' && t.blank) ? null : t[k
 function fill(o, s) {
   if (!s?.t) return false; // กำลังโหลดหรือดึงไม่ได้: คงยอดเดิมไว้
   let changed = false;
-  if ((o.auto?.sale || o.auto?.waste) && !o.auto.by) { o.auto.by = link.tab; changed = true; }
+  if ((o.auto?.sale || o.auto?.waste) && !o.auto.by) { o.auto.by = s.tab; changed = true; }
   for (const k of ['sale', 'waste']) {
     const v = fromSheet(s.t, k), auto = !!o.auto?.[k];
     if ((o[k] != null && !auto && o[k] !== v) || (o[k] ?? null) === v && auto === (v != null)) continue;
-    o[k] = v; o.auto = { ...o.auto, [k]: v == null ? 0 : 1, by: link.tab }; changed = true;
+    o[k] = v; o.auto = { ...o.auto, [k]: v == null ? 0 : 1, by: s.tab }; changed = true;
   }
   return changed;
 }
 // เปลี่ยนไปใช้ตัวย่อของสาขาอื่น: ทิ้งยอดที่ดึงมาจากสาขาเดิมก่อน ไม่ให้ค้างถ้าแท็บใหม่ดึงไม่ได้
-function drop(o) {
+function drop(o, tab) {
   if (!o.auto?.by) return false;
-  const now = SALES.codes(link.tab.toLowerCase()); if (SALES.codes(o.auto.by.toLowerCase()).some(c => now.includes(c))) return false;
+  const now = SALES.codes(tab.toLowerCase()); if (SALES.codes(o.auto.by.toLowerCase()).some(c => now.includes(c))) return false;
   for (const k of ['sale', 'waste']) if (o.auto[k]) o[k] = null;
   delete o.auto; return true;
 }
 function syncSheet(r, p) {
   if (!link) return;
-  for (const x of recs.values()) { const d = drop(x), use = x === r || x.sale == null || x.auto?.sale; if ((use && fill(x, sheetOf(x))) || d) { store.saveRec(x.id); ver++; } }
-  if (p) { const d = drop(p); if (fill(p, sheetPlan(r, p)) || d) savePlans(); }
+  for (const x of recs.values()) { const d = drop(x, tabOf(x.center)), use = x === r || x.sale == null || x.auto?.sale; if ((use && fill(x, sheetOf(x))) || d) { store.saveRec(x.id); ver++; } }
+  if (p) { const d = drop(p, tabOf(r.center)); if (fill(p, sheetPlan(r, p)) || d) savePlans(); }
 }
 function sheetDone() {
   const f = document.activeElement?.id, p = plans[cur];
@@ -427,14 +431,15 @@ function sheetDone() {
 const dayRuns = a => a.reduce((o, d) => { const x = o.at(-1); if (x && COGS.addDays(x.end, 1) === d) x.end = d; else o.push({ start: d, end: d }); return o; }, []).map(x => span(x).replace(/ \d{4}$/, '')).join(', ');
 const SHEET_ERR = {
   offline: () => 'ไม่มีอินเทอร์เน็ต ยังดึงยอดไม่ได้',
-  tab: e => `ไม่พบยอดเดือน ${MON[e.m - 1]} ของสาขา ${link.tab} ตรวจตัวย่อสาขา`,
+  tab: (e, s) => `ไม่พบยอดเดือน ${MON[e.m - 1]} ของสาขา ${s.tab} ตรวจชื่อสาขา`,
   year: e => `ยอดเดือน ${MON[e.m - 1]} มีวันในสัปดาห์ (Day) ไม่ตรงปฏิทิน อาจเป็นของปีอื่น จึงยังไม่ใส่ให้`,
-  store: (e, s) => `ตัวย่อที่ใส่ไม่ตรงกับ ${s.center} (เป็นของ ${e.stores.join(', ')}) ใส่เฉพาะตัวย่อของสาขานี้`,
+  store: (e, s) => `ชื่อสาขาที่ใส่ไม่ตรงกับ ${s.center} (เป็นของ ${e.stores.join(', ')}) ใส่ชื่อของสาขานี้`,
   closed: () => 'เปิดยอดขายรายวันไม่ได้ ตรวจว่าต้นทางยังเปิดแชร์อยู่',
 };
 function sheetNote(o, s) {
   if (!link) return [];
   const again = ' <button type="button" data-gs="again">ดึงใหม่</button>';
+  if (!tabOf(rec().center)) return [`ยังไม่รู้ว่าไฟล์ของ ${esc(rec().center)} คือสาขาไหน พิมพ์ชื่อสาขาในช่องใส่ยอดขายอัตโนมัติ`];
   if (!s) return ['ไฟล์นี้ไม่มีช่วงวันที่ จึงใส่ยอดให้อัตโนมัติไม่ได้'];
   if (s.busy) return ['กำลังดึงยอดขาย…'];
   if (s.e) return [esc((SHEET_ERR[s.e.code] || SHEET_ERR.closed)(s.e, s)) + again];
@@ -449,18 +454,30 @@ function sheetNote(o, s) {
   return out;
 }
 function sheetForm() {
-  const el = $('gsTab'); if (document.activeElement !== el && !el.dataset.typed) el.value = link?.tab || '';
-  $('gsSum').textContent = link ? `ใส่ยอดขายอัตโนมัติ (${link.tab})` : 'ใส่ยอดขายกับ Waste อัตโนมัติ';
-  $('gsHas').hidden = !sheetId; $('gsNone').hidden = !!sheetId;
-  $('gsOff').hidden = !link; $('gsGo').textContent = link ? 'บันทึก' : 'เชื่อม';
+  const el = $('gsTab'), tab = tabOf(rec()?.center); if (document.activeElement !== el && !el.dataset.typed) el.value = tab;
+  $('gsSum').textContent = tab ? `ใส่ยอดขายอัตโนมัติ (${tab})` : 'ใส่ยอดขายกับ Waste อัตโนมัติ';
+  $('gsOff').hidden = !link; if (!$('gsGo').disabled) $('gsGo').textContent = tab ? 'บันทึก' : 'ดึงยอด';
 }
 $('gsTab').addEventListener('input', e => { e.target.dataset.typed = 1; });
 $('gsTab').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); $('gsGo').click(); } });
-$('gsGo').addEventListener('click', () => {
-  const el = $('gsTab'), tab = SALES.codes(el.value.toUpperCase()).join(', ');
-  if (!tab) { notice('ใส่ตัวย่อสาขาก่อน เช่น ABC', true); return el.focus(); }
-  delete el.dataset.typed; el.blur(); notice(''); setLink({ tab }); render();
+$('gsGo').addEventListener('click', async () => {
+  const el = $('gsTab'), b = $('gsGo'), typed = el.value.trim(), c = rec().center; if (b.disabled) return;
+  if (!SALES.codes(typed).length) { notice('พิมพ์ชื่อสาขาก่อน', true); return el.focus(); }
+  b.disabled = true; b.textContent = 'กำลังหา…'; let got = null;
+  try { const hit = BRANCH.find(dir, typed); got = hit ? { hit } : await BRANCH.open(typed); } catch {}
+  b.disabled = false; delete el.dataset.typed;
+  // สาขาที่ยังไม่อยู่ในรายชื่อ: เครื่องที่เคยเชื่อมแล้วลองหาจากตัวย่อที่พิมพ์ตรง ๆ
+  if (!got && !sheetId) { el.dataset.typed = 1; sheetForm(); notice(`ไม่พบสาขา “${typed}” ตรวจตัวสะกด หรือลองใช้ตัวย่อสาขา`, true); return el.focus(); }
+  const tab = got ? got.hit.t : SALES.codes(typed.toUpperCase()).join(', ');
+  el.blur(); notice(''); setLink({ id: got?.id, dir: got?.all, tab, at: { ...spots, [c]: tab } });
+  if (tabOf(c) !== tab) notice(`ไฟล์นี้เป็นของ ${c} จึงใช้ยอดของสาขา ${tabOf(c)}`, true);
+  render();
 });
+// เครื่องที่เชื่อมด้วยลิงก์แบบเดิม: เติมรายชื่อสาขาให้ ไฟล์ของสาขาอื่นจะได้ไม่ใช้ยอดผิดร้าน
+async function learnDir() {
+  if (!link || dir) return; const was = sheetId, got = await BRANCH.open(link.tab).catch(() => null);
+  if (got && link && !dir && sheetId === was && got.id === was) { setLink({ ...link, dir: got.all }); if (A) render(); }
+}
 $('gsOff').addEventListener('click', () => {
   delete $('gsTab').dataset.typed; setLink(null); for (const r of recs.values()) if (r.auto) { delete r.auto; store.saveRec(r.id); }
   for (const p of Object.values(plans)) delete p.auto; savePlans(); render();
@@ -477,7 +494,7 @@ function linkFromHash() {
   history.replaceState(null, '', location.pathname + location.search);
   if (!id) return notice('ลิงก์เชื่อมไม่ครบ ขอลิงก์ใหม่จากคนที่ส่งให้', true);
   setLink({ id, tab }); $('gs').open = !tab;
-  notice(tab ? `เชื่อมยอดขายรายวันแล้ว (${tab})\nเว็บจะใส่ยอดขายกับ Waste ตามวันที่ของไฟล์ให้เอง` : 'เชื่อมยอดขายรายวันแล้ว\nอัปโหลดไฟล์ แล้วใส่ตัวย่อสาขาใต้ช่องยอดขาย');
+  learnDir(); notice(tab ? `เชื่อมยอดขายรายวันแล้ว (${tab})\nเว็บจะใส่ยอดขายกับ Waste ตามวันที่ของไฟล์ให้เอง` : 'เชื่อมยอดขายรายวันแล้ว\nอัปโหลดไฟล์ แล้วพิมพ์ชื่อสาขาใต้ช่องยอดขาย');
 }
 
 /* ---------- แท็บ COG ล่วงหน้า ---------- */
@@ -841,7 +858,7 @@ addEventListener('claude:export', e => A && e.detail.setRows('#list', A.items.ma
 const boot = d => {
   try { const n = localStorage.getItem('cogs-web:rank'); if (['10', '20', '30', '0'].includes(n)) rankN = +n; } catch {}
   try { setLink(JSON.parse(localStorage.getItem(LINK) || 'null')); } catch {}
-  linkFromHash();
+  linkFromHash(); learnDir();
   if (d?.cur) cur = d.cur; if (d?.scope) scope = d.scope; if (d?.sort) sort = d.sort;
   if (d?.q) $('q').value = d.q; if (d?.fv) $('fv').value = d.fv;
   store.start(() => { const f = document.activeElement?.id; render(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); });
