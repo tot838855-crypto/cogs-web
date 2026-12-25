@@ -12,18 +12,22 @@ const ORDER = (() => {
     { id: 'wing', cat: 1, name: 'Classic wing', days: every([0, 1, 2, 3, 4, 5, 6], 7), cut: '10:00' },
     { id: 'ff', cat: 1, name: 'เฟรนช์ฟรายส์', days: every([1, 2, 3, 4, 5, 6], 7), cut: '10:00', hol: true },
     { id: 'slaw', cat: 1, name: 'Coleslaw', days: every([2, 4, 6], 7), cut: '10:00' },
-    { id: 'parm', cat: 1, name: 'พาร์มีซานและของแบรนด์อื่น', days: every([2, 4, 6], 7), cut: '10:00', ask: 'ตารางรอบส่งไม่ได้บอกวันที่พาร์มีซานเข้า ตอนนี้ตั้งไว้เท่ากับ Coleslaw' },
+    { id: 'parm', cat: 1, name: 'พาร์มีซานชีส', days: every([1, 2, 3, 4, 5, 6], 7), cut: '10:00', was: { days: every([2, 4, 6], 7), cut: '10:00' } },
     { id: 'frozen', cat: 2, name: 'Boneless / Tender', days: every([1, 3, 5], 3), cut: '10:00' },
     { id: 'sauce', cat: 3, name: 'Sauce และผงปรุงรส', days: { 1: 4, 3: 3, 5: 3 }, cut: '09:00' },
     { id: 'pack', cat: 4, name: 'Packaging', days: { 2: 4, 5: 4 }, cut: '10:00' },
     { id: 'milk', cat: 5, name: 'นม', days: every([2, 4, 6], 1), cut: '15:00' },
-    { id: 'drink', cat: 5, name: 'ไทยน้ำทิพย์', days: every([1, 4], 1), cut: '', ask: 'ตารางรอบส่งไม่ได้บอกว่าไทยน้ำทิพย์ต้องสั่งล่วงหน้ากี่วัน ตอนนี้ตั้งไว้ 1 วัน' },
+    { id: 'drink', cat: 5, name: 'ไทยน้ำทิพย์', days: every([1, 4], 0), cut: '', was: { days: every([1, 4], 1), cut: '' } }, // สั่งวันที่ของเข้าได้เลย
     { id: 'rest', cat: 5, name: 'ของที่ไม่อยู่ในตารางหมวดสั่ง', days: { 2: 4, 5: 4 }, cut: '10:00', ask: 'ของกลุ่มนี้ไม่อยู่ในตารางหมวดสั่ง ตอนนี้ตั้งรอบไว้เท่ากับของแห้ง' },
   ];
+  // was = รอบที่เคยตั้งเผื่อไว้ก่อนรู้ของจริง เครื่องที่กด "ถูกแล้ว" ไว้ตอนนั้นให้เปลี่ยนมาใช้รอบจริง (ค่าที่คนแก้เองหลังจากนี้มี v จึงไม่โดน)
+  const stale = (id, own) => { const w = ROUNDS.find(r => r.id === id)?.was; return !!w && !!own && !own.v && !own.hol && own.cut === w.cut && JSON.stringify(own.days) === JSON.stringify(w.days); };
   // จัดเข้ารอบจากชื่อกลุ่มและชื่อ Item เท่านั้น Item ใหม่ในกลุ่มเดิมเข้ารอบเอง ที่ไม่รู้จักไปอยู่กลุ่มท้าย ไม่หายไปไหน
   const PARM = /พาร์มี|พาเม|parmesan|blue cheese|worcestershire|ice cream/i;
   // อยู่กลุ่ม Supplies Used ในรายงาน แต่ใน e-Ordering สั่งที่แท็บ Packaging
   const ONPACK = /napkin|magnesol|^ทิชชูเปียก|^กระดาษกรอง|thermal\s*80|^หลอด?ตรง|^alcohol|^brother|^co2|^label?เทอร์มอล/i;
+  // มีใน e-Ordering แต่ร้านไม่ได้ใช้: ไม่แสดง จนกว่าสาขาไหนจะมีของหรือมียอดใช้จริง
+  const UNUSED = /blue cheese \(|worcestershire|ice cream/i;
   function roundOf(group, item) {
     const g = String(group || ''), n = String(item || '');
     if (/cleaning suppl|supplies used/i.test(g)) return ONPACK.test(n) ? 'pack' : 'supply';
@@ -90,6 +94,7 @@ const ORDER = (() => {
     const by = Object.fromEntries(cards.map(c => [c.id, c]));
 
     for (const i of items) {
+      if (UNUSED.test(i.item) && ![i.open, i.recv, i.actual, i.close, cnt.get(i.item), st.stock?.[i.item]?.v].some(v => v > 0)) continue;
       const c = by[roundOf(i.group, i.item)], n = i.item, typed = st.stock?.[n], use = typed && typed.d > (cnt.has(n) ? count.date : base.end) ? typed : null;
       // ใช้วันละ: จากรายงาน ถ้ามียอดนับใหม่และสมเหตุผลให้รวมเข้าไปด้วย ถ้ารายงานไม่มียอดใช้ ดูรอบก่อน แล้วจึงคิดจากยอดที่นับได้
       let rate = Math.max(0, i.actual) / N, from = rate > 0 ? 'report' : '', stock = i.close, day = base.end, soft = false;
@@ -123,6 +128,6 @@ const ORDER = (() => {
     for (const c of cards) if (c.slot) c.cover = add(c.slot.next, -1);
     return { cards: cards.filter(c => c.rows.length), ratio: f[1] / f[0], at };
   }
-  return { CATS, ROUNDS, roundOf, holiday, now, slots, packOf, build, add, dow };
+  return { CATS, ROUNDS, stale, roundOf, holiday, now, slots, packOf, build, add, dow };
 })();
 if (typeof module !== 'undefined') module.exports = ORDER;

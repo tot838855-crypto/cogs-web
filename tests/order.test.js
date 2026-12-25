@@ -106,3 +106,22 @@ test('แก้รอบส่งเองได้ และ Item ใหม่�
   assert.equal(row(a, 'ไก่ตัวใหม่').left, 5); assert.ok(card(a, 'rest'));
   assert.equal(card(run([it('Protein', BONE, 'KG', { actual: 200 })], { st: { rounds: { frozen: { days: {}, cut: '' } } } }), 'frozen').slot, null);
 });
+
+test('พาร์มีซานเข้าทุกวันยกเว้นอาทิตย์ ไทยน้ำทิพย์สั่งวันที่ของเข้าได้เลย', () => {
+  assert.deepEqual(first('parm', '2026-12-26'), ['2026-12-26', '2027-01-02', '2027-01-04']); // ข้ามอาทิตย์ที่ 3
+  assert.deepEqual(first('parm', '2026-12-27'), ['2026-12-28', '2027-01-04', '2027-01-05']);
+  assert.deepEqual(first('drink', '2026-12-26'), ['2026-12-28', '2026-12-28', '2026-12-31']);
+  assert.deepEqual(first('drink', '2026-12-28', '18:00'), ['2026-12-28', '2026-12-28', '2026-12-31']);
+  assert.deepEqual(O.ROUNDS.filter(r => r.ask).map(r => r.id), ['rest']);
+  const g = { days: { 2: 7, 4: 7, 6: 7 }, cut: '10:00', hol: false };
+  assert.ok(O.stale('parm', g) && O.stale('drink', { days: { 1: 1, 4: 1 }, cut: '', hol: false }), 'ค่าที่กดถูกแล้วไว้ตอนยังเดาอยู่');
+  assert.ok(!O.stale('parm', { ...g, v: 2 }) && !O.stale('parm', { ...g, cut: '11:00' }) && !O.stale('slaw', g), 'ค่าที่คนตั้งเองไม่โดนลบ');
+});
+
+test('ของที่ร้านไม่ใช้ไม่ขึ้น แต่สาขาที่ใช้ยังเห็น', () => {
+  const B = 'Danish Blue Cheese (1x12x100g.)', L = 'LP Worcestershire Sauce (1x12x290 ml.)', P = it('Seasoning', 'พาร์มีซาน ตรา แดรี่โกลด์', 'KG', { actual: 14, close: 18 }), K = 'STK.กระดาษขาวเงา Blue Cheese(1x1000)';
+  const names = r => r.cards.flatMap(c => c.rows.map(x => x.item));
+  assert.deepEqual(names(run([P, it('Seasoning', B, 'EA'), it('Seasoning', L, 'BT'), it('Packaging supplies', K, 'EA')])).sort(), [P.item, K].sort());
+  assert.ok(names(run([P, it('Seasoning', B, 'EA', { actual: 3 }), it('Seasoning', L, 'BT', { close: 2 })])).includes(B));
+  assert.ok(names(run([it('Seasoning', L, 'BT', { close: 2 })])).includes(L));
+});

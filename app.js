@@ -697,7 +697,7 @@ const WD = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'], WDL =
 const oRel = d => d === O.at.d ? 'วันนี้' : d === ORDER.add(O.at.d, 1) ? 'พรุ่งนี้' : oDay(d), oBy = c => `${oRel(c.slot.order)}${c.cut ? ` ก่อน ${c.cut}` : ''}`;
 // ใช้รายงานล่าสุดของร้านที่เลือกอยู่เสมอ ถึงจะเปิดดูรอบเก่าในแท็บอื่น
 const orderBase = () => { const c = rec()?.center; return [...recs.values()].filter(r => r.center === c && r.start && r.end).sort(byDate)[0] || null; };
-const oState = () => { const s = orders[orderBase().center] ??= {}; for (const k of ['stock', 'pend', 'pack', 'rounds', 'draft', 'rate']) s[k] ??= {}; s.sent ??= []; s.buf ??= 1; return s; };
+const oState = () => { const s = orders[orderBase().center] ??= {}; for (const k of ['stock', 'pend', 'pack', 'rounds', 'draft', 'rate']) s[k] ??= {}; s.sent ??= []; s.buf ??= 1; for (const k in s.rounds) if (ORDER.stale(k, s.rounds[k])) delete s.rounds[k]; return s; };
 function orderCalc() {
   const base = orderBase(), st = oState(), p = plans[base.id], at = ORDER.now(Date.now());
   const w = COGS.weekSplit(base.start, base.end) || (st.week?.id === base.id ? st.week.w : null); if (!w) split(base, 'o:' + base.id, w => { st.week = { id: base.id, w }; saveOrders(); }, () => location.hash === '#order' && orderPage());
@@ -784,7 +784,7 @@ $('oList').addEventListener('change', e => {
   else { // แก้รอบส่ง
     const days = { ...c.days }; let { cut, hol } = c;
     if (el.dataset.d) { if (el.value === '') delete days[el.dataset.d]; else days[el.dataset.d] = +el.value; } else if ('cut' in el.dataset) cut = el.value; else hol = el.checked;
-    st.rounds[id] = { days, cut, hol: !!hol }; delete oPick[id];
+    st.rounds[id] = { days, cut, hol: !!hol, v: 2 }; delete oPick[id];
   }
   const at = [...document.querySelectorAll('#oList select,#oList input')].indexOf(el); saveOrders(); el.blur(); orderPage(); if (el.closest('.oe') || 'slot' in el.dataset) orderFocus(id, el);
 });
@@ -793,7 +793,7 @@ $('oList').addEventListener('click', e => {
   const b = e.target.closest('button'), id = b?.closest('.oc')?.dataset.r, c = O.cards.find(c => c.id === id), st = oState(); if (!c) return; const D = b.dataset;
   if ('more' in D) oAll.has(id) ? oAll.delete(id) : oAll.add(id);
   else if ('edit' in D) oEdit = oEdit === id ? '' : id;
-  else if ('yes' in D) st.rounds[id] = { days: c.days, cut: c.cut, hol: !!c.hol };
+  else if ('yes' in D) st.rounds[id] = { days: c.days, cut: c.cut, hol: !!c.hol, v: 2 };
   else if ('back' in D) { delete st.rounds[id]; delete oPick[id]; }
   else if (D.undo) return again(b, 'กดอีกครั้งเพื่อยกเลิก', () => { st.sent = st.sent.filter(o => o.round !== id || o.t !== +D.undo); saveOrders(); orderPage(); });
   else if ('save' in D) {
