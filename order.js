@@ -25,7 +25,7 @@ const ORDER = (() => {
   function roundOf(group, item) {
     const g = String(group || ''), n = String(item || '');
     if (/cleaning suppl|supplies used/i.test(g)) return 'supply';
-    if (/^packag/i.test(g)) return 'pack';
+    if (/^packag/i.test(g) || /^น้ำมันถั่วเหลือง|soy ?bean oil/i.test(n)) return 'pack'; // น้ำมันทอดสั่งในหมวด Packaging
     if (/^seasoning/i.test(g)) return PARM.test(n) ? 'parm' : 'sauce';
     if (/^sauce/i.test(g) || /batter mix|coleslaw dressing|mayonnaise|nacho cheese|butter flavou?red/i.test(n)) return 'sauce';
     if (/^drink/i.test(g)) return /^นม|นมสด|milk/i.test(n) ? 'milk' : 'drink';

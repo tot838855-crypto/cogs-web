@@ -9,7 +9,7 @@ test('จัด Item เข้ารอบจากชื่อ', () => {
   for (const [g, n, id] of [['Cleaning Supplies', 'ผ้าม็อบ', 'supply'], ['Supplies Used', 'กระดาษ A4', 'supply'], ['Protein', 'CHILLED MIDDLE WING WITH TIP 50-60 G', 'wing'], ['Protein', WING, 'wing'], ['Protein', BONE, 'frozen'], ['Protein', 'สันในไก่ชุบแป้งทอดแช่แข็ง', 'frozen'],
     ['Seasoning', 'พาร์มีซาน ตรา แดรี่โกลด์', 'parm'], ['Seasoning', 'Seasoning, French Fry (1*6*1kg)', 'sauce'], ['Produce', 'Farm Frites Crispcoat Fr 10mm.', 'ff'], ['Produce', 'โคลสลอว์(Coleslaw) 620 กรัม/แพ็ค', 'slaw'], ['Other Foods', 'SWISS BEAR COLESLAW DRESSING (3L X 4)', 'sauce'],
     ['Other Foods', 'Batter Mix', 'sauce'], ['Sauce', 'Butter Flavored Oil', 'sauce'], ['Packaging supplies', 'STK.Garlic Parmesan2x2cm(1Rol@2000EA)', 'pack'], ['Packaging material', 'Medium Fry Box(1x4x125)', 'pack'], ['Drinks', 'นมสดพลาสเจอร์ไรส์รสจืด 2000 cc.', 'milk'], ['Drinks', 'Syrup Coke(1*20 Lt.)', 'drink'],
-    ['Packaging ใหม่', 'กล่องรุ่นใหม่', 'pack'], ['Other Foods', 'น้ำมันถั่วเหลือง BIB', 'rest'], ['กลุ่มที่ไม่เคยเห็น', 'ของใหม่', 'rest']]) assert.equal(O.roundOf(g, n), id, n);
+    ['Packaging ใหม่', 'กล่องรุ่นใหม่', 'pack'], ['Other Foods', 'น้ำมันถั่วเหลือง BIB (18.26ลิตร)', 'pack'], ['Supplies Used', 'ผงกรองน้ำมัน 1x10x1kg', 'supply'], ['Other Foods', 'พวงกุญแจ', 'rest'], ['กลุ่มที่ไม่เคยเห็น', 'ของใหม่', 'rest']]) assert.equal(O.roundOf(g, n), id, n);
 });
 
 test('รอบส่งตรงกับตาราง', () => {
