@@ -325,9 +325,23 @@ const COGS = (() => {
       flavourTotal: Math.max(last(/^modifiers?$/i) ?? 0, inFlav), proteinTotal: sum(found, p => p.qty) };
   }
 
+  /* แบ่งยอดทั้งช่วงเป็นเฉลี่ยต่อวันของ จ.–พฤ. กับ ศ.–อา.
+     รายงานขายรวมทุกวันเป็นยอดเดียว จึงแบ่งตามยอดขายรายวัน (days = [[วันที่, ยอดขาย]]) วันไหนไม่มียอดขาย ใช้ค่าเฉลี่ยของช่วงเดียวกันแทน
+     คืน { n: จำนวนวัน, per: ตัวคูณยอดทั้งช่วงให้เป็นต่อวัน, real: ทั้งไฟล์อยู่ในช่วงเดียว ไม่ต้องประเมิน } หรือ null ถ้าข้อมูลไม่พอ */
+  function weekSplit(start, end, days) {
+    if (!start || !end || end < start) return null;
+    const part = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w >= 1 && w <= 4 ? 0 : 1; }, n = [0, 0], got = [[], []];
+    for (let d = start; d <= end; d = addDays(d, 1)) n[part(d)]++;
+    if (!n[0] || !n[1]) return { n, per: n.map(x => x ? 1 / x : null), real: true };
+    for (const [d, v] of days || []) if (d >= start && d <= end && v > 0) got[part(d)].push(v);
+    if (got.some((a, k) => a.length * 2 < n[k])) return null; // มียอดขายไม่ถึงครึ่งของช่วงนั้น ไม่เดา
+    const avg = got.map(a => sum(a, v => v) / a.length), all = avg[0] * n[0] + avg[1] * n[1];
+    return { n, per: avg.map(v => v / all), real: false };
+  }
+
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, forecast, addDays, analyze, rule, itemKey, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, forecast, addDays, analyze, rule, itemKey, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;

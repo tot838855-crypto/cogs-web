@@ -50,3 +50,13 @@ test('ของที่ขายต่อวัน แยกไซซ์จา�
   assert.deepEqual(day(['Coleslaw', 4], ['RANCH REG', 2]), [['Ranch R', 2], ['Ranch L', null], ['Coleslaw', 4], ['Cheese', null]]);
   assert.deepEqual(day(['Cheese Sauce Lg', 5], ['Cole Slaw (L)', 6], ['Ranch (R)', 1], ['Ranch L', 2], ['Nacho Cheese', 7]), [['Ranch R', 1], ['Ranch L', 2], ['Coleslaw', null], ['Coleslaw L', 6], ['Cheese', 7], ['Cheese L', 5]]);
 });
+test('แบ่ง จ.–พฤ. กับ ศ.–อา. ตามยอดขายรายวัน รวมกลับได้ยอดเดิม', () => {
+  const day = (a, b, f) => { const o = []; for (let d = a; d <= b; d = COGS.addDays(d, 1)) { const w = new Date(d).getUTCDay(), v = f(d, w >= 1 && w <= 4); if (v != null) o.push([d, v]); } return o; };
+  const A = '2026-02-02', Z = '2026-02-15'; // จันทร์ ถึง อาทิตย์ สองสัปดาห์
+  const w = COGS.weekSplit(A, Z, day(A, Z, (_, k) => k ? 100 : 200)); assert.deepEqual(w.n, [8, 6]); assert.equal(w.real, false);
+  assert.ok(Math.abs(w.per[1] / w.per[0] - 2) < 1e-9); assert.ok(Math.abs(w.per[0] * 8 + w.per[1] * 6 - 1) < 1e-9);
+  const miss = COGS.weekSplit(A, Z, day(A, Z, (d, k) => d === '2026-02-06' ? null : k ? 100 : 200)); assert.ok(Math.abs(miss.per[1] - w.per[1]) < 1e-9);
+  assert.equal(COGS.weekSplit(A, Z, day(A, Z, (_, k) => k ? 100 : null)), null); for (const x of [undefined, []]) assert.equal(COGS.weekSplit(A, Z, x), null);
+  assert.deepEqual(COGS.weekSplit(A, '2026-02-05'), { n: [4, 0], per: [1 / 4, null], real: true }); assert.deepEqual(COGS.weekSplit('2026-02-06', '2026-02-08').per, [null, 1 / 3]);
+  assert.equal(COGS.weekSplit(null, Z), null); assert.equal(COGS.weekSplit(Z, A), null);
+});

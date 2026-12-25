@@ -164,7 +164,7 @@ async function readFiles(files) {
     recs.set(r.id, r); store.saveRec(r.id);
   }
   if (got.length) cur = [...got].sort(byDate)[0].id;
-  for (const m of sold) mixes[m.id] = m;
+  for (const m of sold) { if (mixes[m.id]?.week) m.week = mixes[m.id].week; mixes[m.id] = m; weeks.delete(m.id); }
   if (sold.length) { mixCur = [...sold].sort(byDate)[0].id; saveMix(); }
   const cnt = pending;
   const ok = got.length === 1 ? `อ่านแล้ว ${got[0].items.length} รายการ · ${span(got[0])}` : got.length ? `อ่านแล้ว ${got.length} รอบ เลือกดูได้จากช่องด้านบน` : '';
@@ -646,14 +646,35 @@ function mixPage(m) {
       `<tr><th scope="row">${esc(x.name)}<i style="width:${Math.max(0, x.qty) / top * 100}%"></i></th><td>${b0(x.qty)}</td><td>${whole(share(x.qty, t))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่พบในไฟล์นี้</td></tr>'}</tbody>`;
   };
   table($('mFlav'), 'Top by Flavour', m.flavours, m.flavourTotal); table($('mProt'), 'Top by Protein', m.proteins, m.proteinTotal);
-  // ขายเฉลี่ยต่อวัน เรียงตามใบเตรียมของเสมอ รอบที่บันทึกไว้ก่อนมีตารางนี้ยังไม่มีข้อมูล ต้องอ่านไฟล์ใหม่
-  const days = m.start && m.end ? Math.round((Date.parse(m.end) - Date.parse(m.start)) / 864e5) + 1 : 0, each = v => v == null || !days ? '–' : new Intl.NumberFormat('en-US', { maximumFractionDigits: v / days < 10 ? 1 : 0 }).format(v / days), most = Math.max(1, ...(m.sides || []).map(x => x.qty ?? 0));
-  $('mDay').innerHTML = `<thead><tr><th scope="col">ขายเฉลี่ยต่อวัน</th><th scope="col">${days ? `${days} วัน` : 'รวม'}</th><th scope="col">วันละ</th></tr></thead><tbody>${m.sides ? m.sides.map(x =>
-    `<tr><th scope="row">${esc(x.name)}<i style="width:${Math.max(0, x.qty ?? 0) / most * 100}%"></i></th><td>${x.qty == null ? '–' : b0(x.qty)}</td><td>${each(x.qty)}</td></tr>`).join('') : '<tr><td colspan="3">อัปโหลดรายงานรอบนี้อีกครั้ง เพื่อดูยอดต่อวัน</td></tr>'}</tbody>`;
+  dayTable(m);
   const other = m.flavourTotal - m.flavours.reduce((t, x) => t + x.qty, 0);
   $('mFlavN').textContent = other >= 1 && m.flavours.length ? `ยอดรวมมีตัวเลือกอื่นที่ไม่ใช่รสชาติอยู่ ${b0(other)} ครั้ง` : '';
   $('mProtN').textContent = m.missing.length ? `ไม่พบ ${m.missing.join(', ')} ในไฟล์นี้` : '';
   document.querySelectorAll('#mSort button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === mixSort));
+}
+// ขายเฉลี่ยต่อวัน เรียงตามใบเตรียมของเสมอ รอบที่บันทึกไว้ก่อนมีตารางนี้ยังไม่มีข้อมูล ต้องอ่านไฟล์ใหม่
+function dayTable(m) {
+  const days = m.start && m.end ? Math.round((Date.parse(m.end) - Date.parse(m.start)) / 864e5) + 1 : 0, w = COGS.weekSplit(m.start, m.end) || m.week, st = m.sides && days ? weekOf(m) : null;
+  const each = v => v == null ? '–' : new Intl.NumberFormat('en-US', { maximumFractionDigits: v < 1 ? 1 : 0 }).format(v), most = Math.max(1, ...(m.sides || []).map(x => x.qty ?? 0));
+  const cell = (x, k) => `<td class="w">${x.qty == null || !w ? (st?.busy ? '…' : '–') : each(w.per[k] == null ? null : x.qty * w.per[k])}</td>`, tag = k => w?.real ? (w.n[k] ? `${w.n[k]} วัน` : '–') : 'ประเมิน';
+  $('mDay').innerHTML = `<thead><tr><th scope="col">ขายวันละ</th><th scope="col">ทุกวัน<small>${days ? `${days} วัน` : '–'}</small></th><th scope="col">จ.–พฤ.<small>${tag(0)}</small></th><th scope="col">ศ.–อา.<small>${tag(1)}</small></th></tr></thead><tbody>${m.sides ? m.sides.map(x =>
+    `<tr><th scope="row">${esc(x.name)}<small>รวม ${x.qty == null ? '–' : b0(x.qty)}</small><i style="width:${Math.max(0, x.qty ?? 0) / most * 100}%"></i></th><td>${each(x.qty == null || !days ? null : x.qty / days)}</td>${cell(x, 0)}${cell(x, 1)}</tr>`).join('') : '<tr><td colspan="4">อัปโหลดรายงานรอบนี้อีกครั้ง เพื่อดูยอดต่อวัน</td></tr>'}</tbody>`;
+  $('mDayN').textContent = !w && st && !st.busy ? { who: 'ไม่รู้จักสาขาในไฟล์นี้ จึงแยก จ.–พฤ. กับ ศ.–อา. ไม่ได้', few: 'ยอดขายรายวันของช่วงนี้ยังไม่ครบพอ จึงแยก จ.–พฤ. กับ ศ.–อา. ไม่ได้' }[st.why] || 'ดึงยอดขายรายวันไม่ได้ จึงยังแยก จ.–พฤ. กับ ศ.–อา. ไม่ได้ ลองรีเฟรชอีกครั้ง' : '';
+}
+// รายงานขายไม่แยกรายวัน จึงแบ่งตามยอดขายรายวันของสาขา ชื่อร้านในไฟล์บอกสาขาให้เอง ไม่ต้องพิมพ์
+const weeks = new Map();
+function weekOf(m) {
+  if (COGS.weekSplit(m.start, m.end)) return null;
+  const id = m.id; let s = weeks.get(id); if (s) return s;
+  weeks.set(id, s = { busy: true });
+  (async () => {
+    const b = dirOf(m.center), got = b && sheetId ? { id: sheetId, tab: b.t, sure: true } : await BRANCH.open(m.center).then(g => g && { id: g.id, tab: g.hit.t, sure: true }) || (tabOf(m.center) && { id: link.id, tab: tabOf(m.center) });
+    if (!got) return 'who';
+    const t = await SALES.reader(got.id, SALES.web)(got.tab, m.center, m.start, m.end); if (!t.mine && !got.sure) return 'who';
+    const w = COGS.weekSplit(m.start, m.end, t.days); if (!w) return 'few';
+    if (mixes[id]) { mixes[id].week = w; saveMix(); }
+  })().catch(e => e?.code === 'tab' || e?.code === 'year' ? 'few' : 'net').then(why => { s.busy = false; s.why = why; if (location.hash === '#mix' && mixCur === id && mixes[id]) dayTable(mixes[id]); });
+  return s;
 }
 $('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = e.target.dataset.s; pick(e.target, () => mixRec() && mixPage(mixRec())); } });
 $('mDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { delete mixes[mixCur]; mixCur = null; saveMix(); notice(''); render(); scrollTo({ top: 0 }); }));

@@ -51,7 +51,7 @@ const SALES = (() => {
     // รวมยอดตั้งแต่ start ถึง end (YYYY-MM-DD) นับทั้งสองวัน
     return async function total(tabText, center, start, end) {
       const list = codes(tabText); if (!list.length) throw err('code');
-      const out = { sale: 0, waste: 0, tabs: [], store: '', mine: true, noSale: [], noWaste: [], last: null };
+      const out = { sale: 0, waste: 0, tabs: [], store: '', mine: true, noSale: [], noWaste: [], last: null, days: [] };
       let [y, m] = start.split('-').map(Number); const [ey, em] = end.split('-').map(Number), jobs = [];
       for (; y < ey || (y === ey && m <= em); m === 12 ? (y++, m = 1) : m++) jobs.push([y, m, month(list, center, y, m)]);
       await Promise.all(jobs.map(j => j[2]));
@@ -61,7 +61,7 @@ const SALES = (() => {
         for (let d = 1; d <= n; d++) {
           const iso = pre + String(d).padStart(2, '0'); if (iso < start || iso > end) continue;
           const v = h.days.get(d); if (!(v?.sale > 0)) { out.noSale.push(iso); continue; }
-          out.sale += v.sale; out.last = iso; if (v.waste == null) out.noWaste.push(iso); else out.waste += v.waste;
+          out.sale += v.sale; out.last = iso; out.days.push([iso, v.sale]); if (v.waste == null) out.noWaste.push(iso); else out.waste += v.waste;
         }
       }
       out.sale = Math.round(out.sale * 100) / 100; out.waste = Math.round(out.waste * 100) / 100;
