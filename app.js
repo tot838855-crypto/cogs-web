@@ -730,10 +730,11 @@ function orderTop() {
 const oLast = r => r.rate <= 0 ? '–' : r.lasts >= 90 ? '90+ วัน' : r.until ? short(r.until) : 'หมดแล้ว';
 const oUnit = r => esc(r.unit.split('(')[0]);
 const oRate = v => qty(v >= 100 ? Math.round(v) : v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100), oAsk = r => r.short && !r.pend; // ของขาดเพราะยังไม่รู้ว่าสั่งอะไรไว้บ้าง
-const oText = r => ({ left: (r.about ? '~' : '') + qty(near(r.left)), pend: qty(r.auto), pack: qty(r.pack), rate: r.rate > 0 ? oRate(r.rate) : '–', last: oLast(r), sum: r.order > 0 && r.pack > 1 ? `${qty(r.order / r.pack)} × ${qty(r.pack)}` : '' });
+const oq = v => sign(new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(v)); // ขั้นต่ำบางตัวมีทศนิยม 3 ตำแหน่ง
+const oText = r => ({ left: (r.about ? '~' : '') + qty(near(r.left)), pend: oq(r.auto), pack: oq(r.pack), rate: r.rate > 0 ? oRate(r.rate) : '–', last: oLast(r), sum: r.order > 0 && r.pack !== 1 ? `${qty(r.order / r.pack)} × ${oq(r.pack)}` : '' });
 const oTag = r => oAsk(r) ? 'สั่งไว้แล้วเท่าไร' : r.short ? 'หมดก่อนของเข้า' : r.from === 'old' ? 'ใช้ยอดจากรอบก่อน' : '';
 function orderRow(r, i) {
-  const t = oText(r), v = x => x == null ? '' : esc(qty(x)), st = oState(), own = r.typed ? st.stock[r.item].v : null, inp = (k, val, ph, label) => `<input data-k="${k}"${k === 'pend' && oAsk(r) ? ' class="need"' : ''} inputmode="decimal" autocomplete="off" value="${val}" placeholder="${esc(ph)}" aria-label="${label} ${esc(r.item)}">`;
+  const t = oText(r), v = x => x == null ? '' : esc(oq(x)), st = oState(), own = r.typed ? st.stock[r.item].v : null, inp = (k, val, ph, label) => `<input data-k="${k}"${k === 'pend' && oAsk(r) ? ' class="need"' : ''} inputmode="decimal" autocomplete="off" value="${val}" placeholder="${esc(ph)}" aria-label="${label} ${esc(r.item)}">`;
   return `<tr data-i="${i}"><th scope="row" class="nm">${esc(r.item)}<span class="tag"${oTag(r) ? '' : ' hidden'}>${oTag(r)}</span></th><td data-l="เหลือ">${inp('left', v(own), t.left, 'เหลือ')}</td><td data-l="สั่งไว้แล้ว">${inp('pend', r.mine ? v(r.pend) : '', t.pend, 'สั่งไว้แล้ว')}</td><td data-l="ใช้วันละ" class="rt">${t.rate}</td><td data-l="พอถึง" class="la${r.short ? ' o' : ''}">${t.last}</td><td data-l="สั่งทีละ">${inp('pack', r.packOwn ? v(r.pack) : '', t.pack, 'สั่งทีละ')}</td><td class="q" data-l="ควรสั่ง">${r.card.slot ? inp('order', r.own || r.order ? v(r.order) : '', '0', 'จำนวนที่สั่ง') : ''}<small>${oUnit(r)}<i>${t.sum}</i></small></td></tr>`;
 }
 const oShown = r => r.order > 0 || r.own || r.typed || r.short;
@@ -762,7 +763,7 @@ function orderRefresh() {
     const r = oRows[tr.dataset.i], t = oText(r), tag = tr.querySelector('.tag'), i = k => tr.querySelector(`[data-k=${k}]`); if (!r) return;
     tag.hidden = !oTag(r); tag.textContent = oTag(r); tr.querySelector('.rt').textContent = t.rate; const la = tr.querySelector('.la'); la.textContent = t.last; la.classList.toggle('o', r.short); tr.querySelector('.q i').textContent = t.sum;
     for (const k of ['left', 'pend', 'pack']) i(k).placeholder = t[k]; i('pend').classList.toggle('need', oAsk(r));
-    const q = i('order'); if (q && document.activeElement !== q) q.value = r.own || r.order ? qty(r.order) : '';
+    const q = i('order'); if (q && document.activeElement !== q) q.value = r.own || r.order ? oq(r.order) : '';
   });
   orderSave();
 }

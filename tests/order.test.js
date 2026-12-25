@@ -9,7 +9,7 @@ test('จัด Item เข้ารอบจากชื่อ', () => {
   for (const [g, n, id] of [['Cleaning Supplies', 'ผ้าม็อบ', 'supply'], ['Supplies Used', 'กระดาษ A4', 'supply'], ['Protein', 'CHILLED MIDDLE WING WITH TIP 50-60 G', 'wing'], ['Protein', WING, 'wing'], ['Protein', BONE, 'frozen'], ['Protein', 'สันในไก่ชุบแป้งทอดแช่แข็ง', 'frozen'],
     ['Seasoning', 'พาร์มีซาน ตรา แดรี่โกลด์', 'parm'], ['Seasoning', 'Seasoning, French Fry (1*6*1kg)', 'sauce'], ['Produce', 'Farm Frites Crispcoat Fr 10mm.', 'ff'], ['Produce', 'โคลสลอว์(Coleslaw) 620 กรัม/แพ็ค', 'slaw'], ['Other Foods', 'SWISS BEAR COLESLAW DRESSING (3L X 4)', 'sauce'],
     ['Other Foods', 'Batter Mix', 'sauce'], ['Sauce', 'Butter Flavored Oil', 'sauce'], ['Packaging supplies', 'STK.Garlic Parmesan2x2cm(1Rol@2000EA)', 'pack'], ['Packaging material', 'Medium Fry Box(1x4x125)', 'pack'], ['Drinks', 'นมสดพลาสเจอร์ไรส์รสจืด 2000 cc.', 'milk'], ['Drinks', 'Syrup Coke(1*20 Lt.)', 'drink'],
-    ['Packaging ใหม่', 'กล่องรุ่นใหม่', 'pack'], ['Other Foods', 'น้ำมันถั่วเหลือง BIB (18.26ลิตร)', 'pack'], ['Supplies Used', 'ผงกรองน้ำมัน 1x10x1kg', 'supply'], ['Other Foods', 'พวงกุญแจ', 'rest'], ['กลุ่มที่ไม่เคยเห็น', 'ของใหม่', 'rest']]) assert.equal(O.roundOf(g, n), id, n);
+    ['Packaging ใหม่', 'กล่องรุ่นใหม่', 'pack'], ['Other Foods', 'น้ำมันถั่วเหลือง BIB (18.26ลิตร)', 'pack'], ['Supplies Used', 'ผงกรองน้ำมัน Magnesol 1x10x1kg', 'pack'], ['Supplies Used', 'Napkinขาว24x24cm. 2ชั้น (1x30x100)', 'pack'], ['Supplies Used', 'หลอตรงสีดำหุ้มซองDia8 (1x50x100)', 'pack'], ['Supplies Used', 'กระดาษม้วน THERMAL 80x80 mm', 'pack'], ['Supplies Used', 'กระดาษม้วน Theramal 57x38mm', 'supply'], ['Kitchen Supplies', 'Mixing Bowl 8 quart', 'pack'], ['Seasoning', 'Danish Blue Cheese (1x12x100g.)', 'parm'], ['Seasoning', 'LP Worcestershire Sauce (1x12x290 ml.)', 'parm'], ['Other Foods', 'พวงกุญแจ', 'rest'], ['กลุ่มที่ไม่เคยเห็น', 'ของใหม่', 'rest']]) assert.equal(O.roundOf(g, n), id, n);
 });
 
 test('รอบส่งตรงกับตาราง', () => {
@@ -33,16 +33,15 @@ test('เฟรนช์ฟรายส์ไม่ส่งวันอาท�
 
 test('เวลาไทยไม่ขึ้นกับเครื่อง', () => assert.deepEqual(O.now(Date.UTC(2026, 11, 24, 17, 30)), { d: '2026-12-25', t: '00:30' }));
 
-test('สั่งทีละเท่าไรอ่านจากชื่อและยอดรับ', () => {
-  const p = (item, unit, x, day) => O.packOf(it('', item, unit, x), day);
-  assert.equal(p(BONE, 'KG(30pcs/kg)'), 14); assert.equal(p('Farm Frites Crispcoat Fr 10mm.', 'KG(kg/kg)'), 15);
-  assert.equal(p('8oz Slaw Cup(1x20x50)', 'EA(ea/ea)', { recv: 1000 }), 1000); assert.equal(p('STK.Ranch 4x4cm(1Rol@1000EA)', 'EA(ea/ea)', { recv: 5000 }), 1000);
-  assert.equal(p('ถุงใส่แก้ว1ใบ(1CTNx100PACx100EA)', 'EA(ea/ea)', { recv: 200 }), 100, 'รับ 200 แปลว่าไม่ได้สั่งทั้งลัง 10,000');
-  assert.equal(p('ถุงใส่แก้ว1ใบ(1CTNx100PACx100EA)', 'EA(ea/ea)', {}, 9), 100, 'ไม่มียอดรับ ไม่เดาเป็นลังที่ใช้ได้หลายปี');
-  assert.equal(p('SWISS BEAR NACHO CHEESE SAUCE (1KG X 12)', 'KG(kg/kg)', { recv: 108 }), 12); assert.equal(p('SWISS BEAR GOURMET MAYONNAISE (3LX4)', 'BAG(1bag=3kg)', { recv: 24 }), 4);
-  assert.equal(p('McCormick Chilli Spice Blend (1*6*12BT)', 'BT(bt/ea)', { recv: 24 }), 12); assert.equal(p('Syrup Coke(1*20 Lt.)', 'BOX(box/ea)', { recv: 4 }), 1);
-  assert.equal(p('Napkinขาว24x24cm. 2ชั้น (1x30x100)', 'PAC(pac/ea)', { recv: 60 }), 30); assert.equal(p('น้ำยาล้างจาน 4X3.8L', 'GAL(gal/ea)', { recv: 12 }), 4);
-  assert.equal(p('กระดาษ A4 (1x5 รีม)', 'EA(ea/ea)', { close: 1.4 }), 1); assert.equal(p('โคลสลอว์(Coleslaw) 620 กรัม/แพ็ค', 'PAC(620g/pac)', { recv: 50 }), 1); assert.equal(p('Hot Sauce', 'KG(1000ml = 1kg)', { recv: 20 }), 1);
+test('สั่งทีละเท่าไรตรงกับขั้นต่ำใน e-Ordering', () => {
+  for (const [item, unit, n, g] of [[BONE, 'KG(30pcs/kg)', 14], ['สันในไก่ชุบแป้งทอดแช่แข็ง', 'KG', 14], [WING, 'KG', 2], ['CHILLED MIDDLE WING WITH TIP 50-60 G', 'KG', 2], ['Farm Frites Crispcoat Fr 10mm.', 'KG(kg/kg)', 30], ['โคลสลอว์(Coleslaw) 620 กรัม/แพ็ค', 'PAC(620g/pac)', 10], ['พาร์มีซาน ตรา แดรี่โกลด์', 'KG', 8], ['Danish Blue Cheese (1x12x100g.)', 'EA(100g/ea)', 12], ['LP Worcestershire Sauce (1x12x290 ml.)', 'BT', 12], ['Lemon pepper ice cream 85 g./EA', 'EA', 100],
+    ['Batter Mix', 'KG', 2], ['Butter Flavored Oil.122260816', 'KG', 2], ['Hot Sauce 122260819', 'KG', 1], ['McCormick Chilli Spice Blend (1*6*12BT)', 'BT(bt/ea)', 1, 'Seasoning'], ['Sauce Atomic Blast (1KGx1BAG)', 'KG', 1], ['Sauce, Hickory Smoked BBQ 122260809', 'KG', 1], ['Seasoning Dressing (1X60BagX1.78g.)', 'BAG', 1], ['Seasoning Hot Honey', 'KG', 1], ['Seasoning, Export Ranch Dressing', 'KG', .454], ['Seasoning, French Fry (1*6*1kg)', 'KG', 1], ['Seasoning, Garlic', 'KG', 2], ['Seasoning, Lemon Pepper', 'KG', 1],
+    ['SWISS BEAR COLESLAW DRESSING (3L X 4)122270136', 'BAG', 4], ['SWISS BEAR GOURMET MAYONNAISE (3LX4)', 'BAG', 4], ['SWISS BEAR NACHO CHEESE SAUCE (1KG X 12)', 'KG', 1],
+    ['STK.Garlic Parmesan2x2cm(1Rol@2000EA)', 'EA', 2000], ['STK.Ranch 4x4cm(1Rol@1000EA)', 'EA', 1000], ['STK.กระดาษขาวเงา Blue Cheese(1x1000)', 'EA', 1000], ['STK.วันผลิต หมดอายุ (1x10Setx18 EA)', 'SET', 10], ['8oz Slaw Cup(1x20x50)', 'EA', 50], ['Medium Fry Box(1x4x125)', 'EA', 125], ['Small Fry Box(1x16x125)', 'EA', 125], ['Small Paper Boat Tray(1x20x50)', 'EA', 50], ['Small Patch Handle Bag(1x1x250)', 'EA', 250], ['Small Pulp Clamshell(1x2x125)', 'EA', 125], ['16ozPaperCup(PLALining)(1x20x50)', 'EA', 50], ['PaperLiner(PFAS Free)(1x1x2000)', 'EA', 2000],
+    ['ถ้วย 6ozปาก75mm+ฝา(ใส)(1Ctnx40Pckx50EA)', 'EA', 50], ['ถ้วย2oz.ปาก60 +ฝา (ใส)(1Ctnx40Pckx50EA)', 'EA', 50], ['ฝาเรียบ 90 mm(1CTNx20PACx50EA)', 'EA', 50], ['ฝาเรียบ90mmไม่เจาะรูModel V(ใส)(1X20X50)', 'EA', 50], ['ถุงใส่แก้ว1ใบ(1CTNx100PACx100EA)', 'EA', 100], ['ทิชชูเปียกบรรจุซองLogo(1x10x100EA)', 'EA', 100], ['กระดาษกรอง 18x20 เจารู 3.5 CM', 'EA', 100], ['กระดาษม้วน THERMAL 80x80 mm', 'ROL', 10], ['กระดาษม้วน Theramal 57x38mm', 'ROL', 10], ['ผงกรองน้ำมัน Magnesol 1x10x1kg', 'KG', 10], ['น้ำมันถั่วเหลือง BIB (18.26ลิตร)', 'CTN', 1], ['Napkinขาว24x24cm. 2ชั้น (1x30x100)', 'PAC', 1], ['หลอตรงสีดำหุ้มซองDia8 (1x50x100)', 'PAC', 1],
+    ['ReadyDose ทำความสะอาดกระจก (1x30x3g.)', 'EA', 1], ['กระดาษ A4 (1x5 รีม)', 'EA', 1], ['กระดาษเช็ดมือ 23766(1x24)', 'EA', 1], ['สก็อตช์ไบรต์เล็กฟองน้ำ3x4" (1x12)', 'EA', 1], ['น้ำยาล้างจาน (คลิกเท็น) 4X3.8L', 'GAL', 1], ['หมวกตัวหนอนใยสังเคราะห์สีขาว(1x100)', 'PAC', 1], ['สก็อตเทป 18มม.x72หลา (1PAC x 8ROLL)', 'ROL', 1],
+    ['น้ำดื่มขวด 550ml.(1x12)', 'BT(bt/ea)', 12, 'Drinks'], ['Coca Cola 300ml.(1x24)', 'BT(bt/ea)', 24, 'Drinks'], ['Syrup Coke(1*20 Lt.)', 'BOX', 1, 'Drinks'], ['นมสดพลาสเจอร์ไรส์รสจืด 2000 cc.', 'BT(2000cc/bt)', 1, 'Drinks'], ['กล่องรุ่นใหม่(1x10x200)', 'EA', 200]]) assert.equal(O.packOf(it(g || '', item, unit)), n, item);
+  const r = row(run([it('Seasoning', 'Seasoning, Export Ranch Dressing', 'KG', { actual: 20, close: 2 })]), 'Seasoning, Export Ranch Dressing'); assert.ok(Math.abs(r.qty / .454 - Math.round(r.qty / .454)) < 1e-6 && r.qty >= r.need, 'ปัดเป็นเท่าของ 0.454');
 });
 
 test('จำนวนที่สั่ง = ใช้ตั้งแต่ของเข้าถึงก่อนรอบถัดไป + เผื่อ − ของที่เหลือตอนนั้น', () => {
@@ -84,7 +83,7 @@ test('ศ.–อา. ใช้มากกว่า จ.–พฤ. ตามย�
 test('รายงานไม่มียอดใช้: คิดจากรอบก่อน หรือจากยอดที่นับได้ ไม่เดาถ้าไม่มีข้อมูล', () => {
   const n = 'กระดาษเช็ดมือ (1x24)', items = [it('Cleaning Supplies', n, 'EA(ea/ea)', { open: 70, recv: 96, close: 166 })], none = row(run(items), n);
   assert.deepEqual([none.rate, none.from, none.qty], [0, '', 0]);
-  const t = row(run(items, { st: { stock: { [n]: { v: 26, d: '2026-12-21' } } } }), n); assert.equal(t.rate, 7); assert.equal(t.from, 'count'); assert.equal(t.left, 26); assert.equal(t.qty, 48); // เข้า ศ. 25 ใช้ 5 วัน = 35
+  const t = row(run(items, { st: { stock: { [n]: { v: 26, d: '2026-12-21' } } } }), n); assert.equal(t.rate, 7); assert.equal(t.from, 'count'); assert.equal(t.left, 26); assert.equal(t.qty, 35); // เข้า ศ. 25 ใช้ 5 วัน = 35
   const o = row(run(items, { olds: [{ start: '2026-11-01', end: '2026-11-30', items: [{ item: n, actual: 150 }] }] }), n); assert.equal(o.rate, 5); assert.equal(o.from, 'old'); assert.equal(o.left, 66);
   assert.equal(row(run(items, { st: { rate: { [n]: 3 } } }), n).rate, 3, 'จำอัตราที่เคยคิดได้');
   assert.equal(row(run(items, { st: { stock: { [n]: { v: 170, d: '2026-12-21' } } } }), n).rate, 0);

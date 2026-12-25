@@ -12,7 +12,7 @@ const ORDER = (() => {
     { id: 'wing', cat: 1, name: 'Classic wing', days: every([0, 1, 2, 3, 4, 5, 6], 7), cut: '10:00' },
     { id: 'ff', cat: 1, name: 'เฟรนช์ฟรายส์', days: every([1, 2, 3, 4, 5, 6], 7), cut: '10:00', hol: true },
     { id: 'slaw', cat: 1, name: 'Coleslaw', days: every([2, 4, 6], 7), cut: '10:00' },
-    { id: 'parm', cat: 1, name: 'พาร์มีซานชีส', days: every([2, 4, 6], 7), cut: '10:00', ask: 'ตารางรอบส่งไม่ได้บอกวันที่พาร์มีซานเข้า ตอนนี้ตั้งไว้เท่ากับ Coleslaw' },
+    { id: 'parm', cat: 1, name: 'พาร์มีซานและของแบรนด์อื่น', days: every([2, 4, 6], 7), cut: '10:00', ask: 'ตารางรอบส่งไม่ได้บอกวันที่พาร์มีซานเข้า ตอนนี้ตั้งไว้เท่ากับ Coleslaw' },
     { id: 'frozen', cat: 2, name: 'Boneless / Tender', days: every([1, 3, 5], 3), cut: '10:00' },
     { id: 'sauce', cat: 3, name: 'Sauce และผงปรุงรส', days: { 1: 4, 3: 3, 5: 3 }, cut: '09:00' },
     { id: 'pack', cat: 4, name: 'Packaging', days: { 2: 4, 5: 4 }, cut: '10:00' },
@@ -21,11 +21,13 @@ const ORDER = (() => {
     { id: 'rest', cat: 5, name: 'ของที่ไม่อยู่ในตารางหมวดสั่ง', days: { 2: 4, 5: 4 }, cut: '10:00', ask: 'ของกลุ่มนี้ไม่อยู่ในตารางหมวดสั่ง ตอนนี้ตั้งรอบไว้เท่ากับของแห้ง' },
   ];
   // จัดเข้ารอบจากชื่อกลุ่มและชื่อ Item เท่านั้น Item ใหม่ในกลุ่มเดิมเข้ารอบเอง ที่ไม่รู้จักไปอยู่กลุ่มท้าย ไม่หายไปไหน
-  const PARM = /พาร์มี|พาเม|parmesan/i;
+  const PARM = /พาร์มี|พาเม|parmesan|blue cheese|worcestershire|ice cream/i;
+  // อยู่กลุ่ม Supplies Used ในรายงาน แต่ใน e-Ordering สั่งที่แท็บ Packaging
+  const ONPACK = /napkin|magnesol|^ทิชชูเปียก|^กระดาษกรอง|thermal\s*80|^หลอด?ตรง|^alcohol|^brother|^co2|^label?เทอร์มอล/i;
   function roundOf(group, item) {
     const g = String(group || ''), n = String(item || '');
-    if (/cleaning suppl|supplies used/i.test(g)) return 'supply';
-    if (/^packag/i.test(g) || /^น้ำมันถั่วเหลือง|soy ?bean oil/i.test(n)) return 'pack'; // น้ำมันทอดสั่งในหมวด Packaging
+    if (/cleaning suppl|supplies used/i.test(g)) return ONPACK.test(n) ? 'pack' : 'supply';
+    if (/^(packag|kitchen suppl)/i.test(g) || /^น้ำมันถั่วเหลือง|soy ?bean oil/i.test(n)) return 'pack'; // น้ำมันทอดสั่งในหมวด Packaging
     if (/^seasoning/i.test(g)) return PARM.test(n) ? 'parm' : 'sauce';
     if (/^sauce/i.test(g) || /batter mix|coleslaw dressing|mayonnaise|nacho cheese|butter flavou?red/i.test(n)) return 'sauce';
     if (/^drink/i.test(g)) return /^นม|นมสด|milk/i.test(n) ? 'milk' : 'drink';
@@ -56,22 +58,17 @@ const ORDER = (() => {
     return out.slice(0, n).filter(s => s.next);
   }
 
-  /* สั่งทีละเท่าไร: ใช้ขั้นต่ำที่รู้แน่ก่อน ไม่งั้นอ่านจากชื่อ เช่น (1x20x50) = 1,000
-     ชื่อบอกขนาดลัง แต่บางตัวสั่งเป็นแพ็คได้ จึงต้องหารยอดรับจริงลงตัว ถ้าไม่ลงตัวลดลงเป็นแพ็ค */
-  const KNOWN = [[/^(สันในไก่|เนื้อน่องไก่)/, 14], [/middle wing|wingstick/i, 2], [/farm frites/i, 15], [/พาร์มีซาน/, 8]];
-  function packOf(i, perDay = 0) {
-    const name = i.item, U = String(i.unit || '').split('(')[0].trim().toUpperCase();
-    if (U === 'KG') { const k = KNOWN.find(([re]) => re.test(name)); if (k) return k[1]; }
-    const inside = [...name.matchAll(/\(([^()]*\d[^()]*[x*@][^()]*\d[^()]*)\)/gi)].map(m => m[1]).pop() || (/(?:^|\s)(\d+(?:\s*[x*]\s*[\d.]+)+\s*(?:l|lt|kg))\b/i.exec(name) || [])[1];
-    if (!inside) return 1;
-    let t = inside.split(/[x*@]/i).map(s => /([\d.]+)\s*([a-zก-๙]*)/i.exec(s)).filter(Boolean).map(m => ({ n: +m[1], u: m[2].toLowerCase() }));
-    t = t.filter(x => !/^(g|ml|l|lt|cc|cm|mm|กรัม|ลิตร)$/.test(x.u) && !(x.u === 'kg' && U !== 'KG'));
-    if (/^(PAC|ROL|BOX|CTN)$/.test(U) && t.length > 1) { const p = t.findIndex(x => U === 'PAC' && /^pac|^pck/.test(x.u) || U === 'ROL' && /^rol/.test(x.u)); t = t.slice(0, p > 0 ? p + 1 : U === 'BOX' ? t.length : -1); }
-    const frac = [i.open, i.close].some(v => Math.abs(v - Math.round(v)) > EPS); if (U === 'EA' && frac) return 1; // นับเป็นเศษได้ แปลว่าหน่วยนี้คือทั้งลังแล้ว
-    const c = []; for (let k = t.length - 1, p = 1; k >= 0; k--) { p *= t[k].n; if (Number.isInteger(p) && p > 1 && !c.includes(p)) c.push(p); }
-    if (!c.length) return 1;
-    if (i.recv > 0) return c.filter(p => Math.abs(i.recv / p - Math.round(i.recv / p)) < EPS).pop() || 1;
-    return c.filter(p => p <= perDay * 30).pop() || c[0];
+  /* สั่งทีละเท่าไร: ตามขั้นต่ำใน e-Ordering ในตารางมีเฉพาะตัวที่ชื่อบอกไม่ได้
+     ที่เหลือเป็นไปตามชื่อ: ของที่นับเป็นชิ้นสั่งเป็นแพ็คในสุด เช่น (1x20x50) = 50 นอกนั้นสั่งทีละ 1 หน่วย */
+  const MIN = [
+    [/^(สันในไก่|เนื้อน่องไก่)/, 14], [/middle wing|wingstick/i, 2], [/farm frites/i, 30], [/^โคลสลอว์/, 10], [/^พาร์มีซาน/, 8], [/danish blue cheese|worcestershire/i, 12], [/ice cream/i, 100],
+    [/batter mix|butter flavou?red|^seasoning, garlic/i, 2], [/export ranch/i, .454], [/coleslaw dressing|mayonnaise/i, 4],
+    [/magnesol|^กระดาษม้วน|^stk\.วันผลิต/i, 10], [/^กระดาษกรอง/, 100],
+  ];
+  function packOf(i) {
+    const n = i.item, hit = MIN.find(([re]) => re.test(n)); if (hit) return hit[1];
+    const U = String(i.unit || '').split('(')[0].trim().toUpperCase(), last = +([...n.matchAll(/\([^()]*\d[^()]*[x*@]\s*(\d+)\s*(?:ea|bt)?\s*\)/gi)].pop() || [])[1] || 1;
+    return U === 'BT' && /^drink/i.test(i.group || '') || U === 'EA' && last >= 50 ? last : 1; // น้ำขวดของไทยน้ำทิพย์ไม่อยู่ใน e-Ordering สั่งเป็นแพ็ค
   }
 
   /* คำนวณทั้งหน้า
@@ -110,7 +107,7 @@ const ORDER = (() => {
       const yest = add(at.d, -1), raw = stock + came(n, add(day, 1), yest) - (day < yest ? rate * load(add(day, 1), yest) : 0), left = Math.max(0, raw);
       const own = st.pend?.[n], mine = own && own.at === day ? own : null, S = c.slot;
       const pend = (mine ? mine.v : 0) + (S ? came(n, at.d, S.arrive, mine ? mine.t : 0) : 0), auto = S ? came(n, at.d, S.arrive) : 0;
-      const pack = st.pack?.[n] > 0 ? st.pack[n] : packOf(i, rate);
+      const pack = st.pack?.[n] > 0 ? st.pack[n] : packOf(i);
       const row = { item: n, group: i.group, unit: i.unit, rate, from, left, about: !use && (soft || day < yest), typed: !!use, pend, mine: !!mine, auto, pack, packOwn: st.pack?.[n] > 0, day, need: 0, qty: 0, until: null, short: false };
       if (rate > EPS) {
         let x = raw + pend, d = at.d, k = 0; while (k < 120 && x >= rate * w(d) - EPS) { x -= rate * w(d); d = add(d, 1); k++; }
