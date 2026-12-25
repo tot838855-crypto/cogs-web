@@ -88,8 +88,8 @@ const ORDER = (() => {
     for (const c of count?.list || []) if (cnt.has(c.item) && !have.has(c.item)) items.push({ group: c.group, item: c.item, unit: c.unit, open: 0, recv: 0, actual: 0, close: 0 });
 
     const cards = ROUNDS.map(r => { const own = st.rounds?.[r.id]; return own ? { ...r, ...own, ask: '' } : { ...r }; }).map(r => {
-      const all = slots(r, at), done = new Set(sent.filter(o => o.round === r.id).map(o => o.arrive)), free = all.filter(s => !done.has(s.arrive));
-      return { ...r, slots: free, slot: free.find(s => s.arrive === pick[r.id]) || free.find(s => !s.late) || null, sent: sent.filter(o => o.round === r.id && o.arrive >= at.d).sort((a, b) => a.arrive < b.arrive ? -1 : 1), rows: [] };
+      const done = new Set(sent.filter(o => o.round === r.id).map(o => o.arrive)), all = slots(r, at, 8 + done.size), free = all.filter(s => !done.has(s.arrive));
+      return { ...r, slots: free.slice(0, 8), slot: free.find(s => s.arrive === pick[r.id]) || free.find(s => !s.late) || null, sent: sent.filter(o => o.round === r.id && o.arrive >= at.d).sort((a, b) => a.arrive < b.arrive ? -1 : 1), rows: [] };
     });
     const by = Object.fromEntries(cards.map(c => [c.id, c]));
 
@@ -109,17 +109,19 @@ const ORDER = (() => {
       if (use) { if (from !== 'report') measured(use.v, add(use.d, -1)); stock = use.v; day = add(use.d, -1); soft = false; }
       if (!rate && st.rate?.[n] > 0) { rate = st.rate[n]; from = 'kept'; }
 
-      const yest = add(at.d, -1), raw = stock + came(n, add(day, 1), yest) - (day < yest ? rate * load(add(day, 1), yest) : 0), left = Math.max(0, raw);
+      // เดินทีละวันตั้งแต่วันที่นับ: ของเข้าตอนเช้า แล้วใช้ไปตามอัตราของวันนั้น ของที่ยังไม่เข้าเอามาใช้ก่อนไม่ได้
+      const yest = add(at.d, -1); let left = Math.max(0, stock); for (let d = add(day, 1); d <= yest; d = add(d, 1)) left = Math.max(0, left + came(n, d, d) - rate * w(d));
       const own = st.pend?.[n], mine = own && own.at === day ? own : null, S = c.slot;
       const pend = (mine ? mine.v : 0) + (S ? came(n, at.d, S.arrive, mine ? mine.t : 0) : 0), auto = S ? came(n, at.d, S.arrive) : 0;
       const pack = st.pack?.[n] > 0 ? st.pack[n] : packOf(i);
       const row = { item: n, group: i.group, unit: i.unit, rate, from, left, about: !use && (soft || day < yest), typed: !!use, pend, mine: !!mine, auto, pack, packOwn: st.pack?.[n] > 0, day, need: 0, qty: 0, until: null, short: false };
       if (rate > EPS) {
-        let x = raw + pend, d = at.d, k = 0; while (k < 120 && x >= rate * w(d) - EPS) { x -= rate * w(d); d = add(d, 1); k++; }
+        const into = d => came(n, d, d, mine ? mine.t : 0), start = left + (mine ? mine.v : 0);
+        let x = start + into(at.d), d = at.d, k = 0; while (k < 120 && x >= rate * w(d) - EPS) { x -= rate * w(d); d = add(d, 1); x += into(d); k++; }
         row.lasts = k; row.until = k ? add(d, -1) : null;
         if (S) {
-          const atA = raw + pend - (S.arrive > at.d ? rate * load(at.d, add(S.arrive, -1)) : 0);
-          row.short = atA < -EPS; row.need = Math.max(0, rate * load(S.arrive, add(S.next, buf - 1)) - Math.max(0, atA));
+          let atA = start + into(at.d); for (let d = at.d; d < S.arrive; d = add(d, 1)) { atA -= rate * w(d); if (atA < -EPS) { row.short = true; atA = 0; } atA += into(add(d, 1)); }
+          row.need = Math.max(0, rate * load(S.arrive, add(S.next, buf - 1)) - Math.max(0, atA));
           row.qty = row.need > EPS ? Math.round(Math.ceil(row.need / pack - EPS) * pack * 1000) / 1000 : 0;
         }
       }
@@ -128,6 +130,67 @@ const ORDER = (() => {
     for (const c of cards) if (c.slot) c.cover = add(c.slot.next, -1);
     return { cards: cards.filter(c => c.rows.length), ratio: f[1] / f[0], at };
   }
-  return { CATS, ROUNDS, stale, roundOf, holiday, now, slots, packOf, build, add, dow };
+
+  /* ---------- อ่านข้อความสรุปของที่สั่งแล้ว ----------
+     หัวข้อ เช่น "Classic Wing ปีก/น่อง" แล้วตามด้วยบรรทัด "26/12/26 = 5/5 Bag" ตัวเลขหลายตัวเรียงตามชื่อในหัวข้อ */
+  const KEYS = [ // [ชื่อสั้น, คำในหัวข้อ, ชื่อ Item, รอบ]
+    ['Boneless', /boneless|เนื้อน่อง/i, /^เนื้อน่องไก่|boneless/i, 'frozen'], ['Tender', /tender|สันใน/i, /^สันในไก่|tender/i, 'frozen'],
+    ['ปีก', /(?<!น่อง)ปีก|middle/i, /middle wing/i, 'wing'], ['น่อง', /(?<!เนื้อ)น่อง|stick/i, /wing ?stick/i, 'wing'],
+    ['Coleslaw', /cole ?slaw(?!.*dressing)|โคลสลอ/i, /./, 'slaw'], ['FF', /\bff\b|fries|frites|ฟราย/i, /./, 'ff'], ['Parmesan', /pa?r?m[ae]s[ae]n|พาร์มี|พาเม/i, /พาร์มี|พาเม|parmesan/i, 'parm'], ['นม', /^นม|\bmilk/i, /./, 'milk'],
+  ];
+  const isKey = (k, i) => k[2].test(i.item) && roundOf(i.group, i.item) === k[3], labelOf = i => KEYS.find(k => isKey(k, i))?.[0] || '';
+  // 1 ลัง/ถุงของตัวที่รายงานนับเป็นกิโล เท่ากับกี่กิโล (จากหน่วยในไฟล์ Closing)
+  const SIZE = [[/farm frites/i, 'case', 15], [/^พาร์มีซาน/, 'case', 8], [/middle wing|wing ?stick/i, 'bag', 2]];
+  const KIND = [['kg', /^(kgs?|กก|กิโล|โล)/i], ['case', /^(cases?|cs|ctn|carton|ลัง)/i], ['bag', /^(bags?|packs?|pac|pkt|ถุง|แพ็?[คก])/i], ['bt', /^(bt|btl|bottles?|ขวด)/i], ['box', /^(box|กล่อง)/i], ['gal', /^(gal|แกลลอน)/i], ['ea', /^(ea|pcs?|ชิ้น|อัน)/i]], kind = u => KIND.find(([, re]) => re.test(u))?.[0] || '';
+  function sizeOf(i, unit) {
+    const k = kind(unit), own = kind(String(i.unit || '')); if (!k || k === own) return 1;
+    return SIZE.find(([re, x]) => x === k && re.test(i.item))?.[2] || (own === 'kg' || k === 'kg' ? null : packOf(i));
+  }
+  function heading(text, items) {
+    const hit = KEYS.map(k => ({ k, at: text.search(k[1]) })).filter(x => x.at >= 0).sort((a, b) => a.at - b.at).map(x => x.k);
+    const keys = hit.length ? hit : /wing|ไก่สด/i.test(text) ? KEYS.filter(k => k[3] === 'wing') : [];
+    if (keys.length) return keys.map(k => ({ label: k[0], item: items.find(i => isKey(k, i)) }));
+    const words = text.toLowerCase().replace(/สั่งเข้า|สั่งแล้ว|สั่ง|ของเข้า|เข้า|ล่วงหน้า\s*\d*\s*(วัน)?/g, ' ').split(/[^a-z0-9ก-๙.]+/).filter(x => x.length > 2);
+    const m = words.length ? items.filter(i => words.every(x => i.item.toLowerCase().includes(x))) : []; return m.length === 1 ? [{ label: '', item: m[0] }] : null;
+  }
+  const LINE = /^(.*?)(?<!\d)(\d{1,2})\s*[/.-]\s*(\d{1,2})(?:\s*[/.-]\s*(\d{4}|\d{2}))?\s*(?:[=:→–-]\s*)?((?<![\d/.-])\d[\d.,]*(?:\s*\/\s*\d[\d.,]*)*)\s*([a-zก-๙]*)\.?(.*)$/i;
+  function read(text, items, today) {
+    const out = { groups: [], bad: [], fixed: [] }, by = {}; let cur = null, head = '';
+    const day = (d, m, y) => { const s = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`, t = Date.parse(s); return t && new Date(t).toISOString().slice(0, 10) === s ? s : null; };
+    for (const raw of String(text).replace(/[\u200b-\u200d\u2060\ufe0f\ufeff]/g, '').replace(/\u00a0/g, ' ').split(/\r?\n/)) {
+      const line = raw.replace(/\p{Extended_Pictographic}/gu, m => /[\d*#]/.test(m) ? m : ' ').trim(); if (!line) continue;
+      const m = line.match(LINE), top = (m ? m[1] : line).replace(/^[\s*•·–-]+/, '').trim();
+      if (/[a-zก-๙]/i.test(top.replace(/สั่งเข้า|สั่งแล้ว|สั่ง|ของเข้า|เข้า|วันที่|ล่วงหน้า\s*\d*\s*(วัน)?/g, ''))) { cur = heading(top, items); head = top; }
+      if (!m) continue;
+      const no = why => out.bad.push({ line, why });
+      if (!cur) { no(head ? `ไม่รู้จัก "${head}"` : 'ไม่มีชื่อของอยู่ข้างบน'); continue; }
+      const ty = +today.slice(0, 4), y = m[4] ? +m[4] < 100 ? +m[4] + (+m[4] >= 60 ? 1957 : 2000) : +m[4] > 2400 ? +m[4] - 543 : +m[4] : 0;
+      const typed = y && day(m[2], m[3], y), dates = [ty - 1, ty, ty + 1].map(y => day(m[2], m[3], y)).filter(Boolean).sort((a, b) => Math.abs(gap(today, a)) - Math.abs(gap(today, b)));
+      const arrive = typed && Math.abs(gap(today, typed)) <= 60 ? typed : dates[0]; // พิมพ์ปีผิด (มักเป็นตอนข้ามปี) ใช้ปีที่ใกล้วันนี้ที่สุด
+      if (!arrive || Math.abs(gap(today, arrive)) > 60) { no('วันที่ไม่ถูก'); continue; }
+      const v = m[5].split('/').map(x => +x.replace(/,/g, '')), miss = cur.find(c => !c.item); if (miss) { no(`ไม่มี ${miss.label} ในรายงานของร้านนี้`); continue; }
+      if (v.length !== cur.length || v.some(x => !(x >= 0))) { no(`หัวข้อมี ${cur.length} ชื่อ แต่มีตัวเลข ${v.length} ตัว`); continue; }
+      const size = cur.map(c => sizeOf(c.item, m[6])); if (size.includes(null)) { no(`ไม่รู้ว่า 1 ${m[6]} เท่ากับกี่ ${cur[0].item.unit.split('(')[0]}`); continue; }
+      if (typed !== arrive && y) out.fixed.push(arrive);
+      const round = roundOf(cur[0].item.group, cur[0].item.item), key = round + '|' + cur.map(c => c.item.item).join('|');
+      const g = by[key] || (by[key] = { round, items: cur.map(c => ({ item: c.item.item, unit: c.item.unit.split('(')[0], label: c.label })), sizes: [], rows: [] }); if (!out.groups.includes(g)) out.groups.push(g);
+      if (size[0] !== 1 && !g.sizes.some(s => s.unit === m[6])) g.sizes.push({ unit: m[6], n: size[0] });
+      const r = g.rows.find(r => r.arrive === arrive) || g.rows[g.rows.push({ arrive, q: v.map(() => 0), note: '' }) - 1], note = m[7].replace(/[*()\s]+/g, ' ').trim();
+      v.forEach((x, i) => { r.q[i] = Math.round((r.q[i] + x * size[i]) * 1000) / 1000; }); if (note) r.note = [r.note, note].filter(Boolean).join(' ');
+    }
+    for (const g of out.groups) g.rows.sort((a, b) => a.arrive < b.arrive ? -1 : 1);
+    return out;
+  }
+  // รวมเข้ากับที่บันทึกไว้: วันเดียวกันของตัวเดียวกันใช้ค่าใหม่แทน วางซ้ำจึงไม่บวกซ้ำ วันอื่นที่ไม่อยู่ในข้อความคงเดิม
+  function put(sent, groups, t) {
+    let list = sent, k = 0;
+    for (const g of groups) for (const r of g.rows) {
+      const names = g.items.map(i => i.item);
+      list = list.map(o => o.round === g.round && o.arrive === r.arrive ? { ...o, items: Object.fromEntries(Object.entries(o.items).filter(([n]) => !names.includes(n))) } : o).filter(o => Object.keys(o.items).length);
+      const items = Object.fromEntries(names.map((n, i) => [n, r.q[i]]).filter(x => x[1] > 0)); if (Object.keys(items).length) list.push({ round: g.round, arrive: r.arrive, t: t + k++, items, ...(r.note ? { note: r.note } : {}), pasted: 1 });
+    }
+    return list;
+  }
+  return { read, put, labelOf, CATS, ROUNDS, stale, roundOf, holiday, now, slots, packOf, build, add, dow };
 })();
 if (typeof module !== 'undefined') module.exports = ORDER;

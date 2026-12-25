@@ -690,7 +690,7 @@ $('mDel').addEventListener('click', e => again(e.currentTarget, 'กดอีก
 
 /* ---------- แท็บสั่งของ ---------- */
 // orders[ชื่อร้าน] = {stock, pend, pack, rounds, sent, draft, rate, buf, week} ค่าที่คนใส่ เก็บในเบราว์เซอร์ (ตัวคำนวณอยู่ใน order.js)
-let orders = {}, O = null, oCat = '', oAll = new Set(), oEdit = '', oPick = {}, oRows = [];
+let orders = {}, O = null, oCat = '', oAll = new Set(), oEdit = '', oPick = {}, oRows = [], oOpen = new Set(), oPut = null;
 try { orders = JSON.parse(localStorage.getItem('cogs-web:order') || '{}') || {}; } catch {}
 const saveOrders = () => { try { localStorage.setItem('cogs-web:order', JSON.stringify(orders)); } catch { notice('เบราว์เซอร์นี้ไม่ให้บันทึกข้อมูล รายการที่สั่งแล้วจะหายเมื่อปิดหน้า', true); } };
 const WD = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'], WDL = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์'], oDay = d => `${WD[ORDER.dow(d)]} ${short(d)}`;
@@ -718,7 +718,7 @@ function orderPage() {
 function orderTop() {
   const st = oState(), from = O.plan ? O.plan.date : O.base.end, yest = ORDER.add(O.at.d, -1), live = O.cards.filter(c => c.slot), due = live.filter(c => c.slot.order === O.at.d && oN(c)), n = due.reduce((t, c) => t + oN(c), 0);
   $('oWhere').textContent = [O.base.center, `วันนี้ ${oDay(O.at.d)}`, `ใช้ยอดนับ ${short(from)}`].join(' · ');
-  const next = live.filter(c => c.slot.order > O.at.d && oN(c)).sort((a, b) => (a.slot.order + a.cut).localeCompare(b.slot.order + b.cut))[0], doneToday = st.sent.some(o => ORDER.now(o.t).d === O.at.d);
+  const next = live.filter(c => c.slot.order > O.at.d && oN(c)).sort((a, b) => (a.slot.order + a.cut).localeCompare(b.slot.order + b.cut))[0], doneToday = st.sent.some(o => !o.pasted && ORDER.now(o.t).d === O.at.d);
   $('oHead').innerHTML = (n ? ['วันนี้ต้องสั่ง', `${n} รายการ`] : doneToday ? ['สั่งของวันนี้', 'ครบแล้ว'] : ['วันนี้ไม่มีของ', 'ที่ต้องสั่ง']).map(x => `<span class="nb">${x}</span>`).join(' ');
   $('oLead').textContent = [n ? due.sort((a, b) => (a.cut || '99').localeCompare(b.cut || '99')).map(c => `${c.name}${c.cut ? ` ก่อน ${c.cut}` : ''}`).join(' · ') : next ? `รอบถัดไป ${next.name} สั่ง${oBy(next)}` : '', Math.abs(O.ratio - 1) >= .05 ? `คิดให้ ศ.–อา. ใช้${O.ratio > 1 ? 'มากกว่า' : 'น้อยกว่า'} จ.–พฤ. ${sign(nf(1).format(O.ratio > 1 ? O.ratio : 1 / O.ratio))} เท่าตามยอดขาย` : ''].filter(Boolean).join('\n');
   $('oStale').hidden = from >= yest; $('oStale').textContent = `ยอดเหลือที่ขึ้นต้นด้วย ~ เป็นค่าประมาณ เพราะนับไว้ตั้งแต่ ${short(from)} อัปโหลดไฟล์ Closing ล่าสุด หรือพิมพ์ยอดที่นับได้ทับ`;
@@ -746,8 +746,14 @@ function orderCard(c) {
     ${edit ? orderEdit(c) : ''}
     ${blind && !all ? `<p class="blind">รายงานไม่มียอดใช้ของ ${blind} รายการ จึงยังคิดให้ไม่ได้ กดดูทั้งหมด แล้วใส่ยอดที่นับได้ในช่องเหลือ</p>` : ''}
     ${rows.length ? `<table class="ot"><thead><tr><th scope="col" class="nm">Item</th><th scope="col">เหลือ</th><th scope="col">สั่งไว้แล้ว</th><th scope="col">ใช้วันละ</th><th scope="col">พอถึง</th><th scope="col">สั่งทีละ</th><th scope="col" class="q">ควรสั่ง</th></tr></thead><tbody>${rows.map(r => orderRow(r, oRows.indexOf(r))).join('')}</tbody></table>` : blind === c.rows.length ? '' : '<p class="ok">ของพอถึงรอบถัดไป ยังไม่ต้องสั่ง</p>'}
-    ${c.sent.length ? `<ul class="sent">${c.sent.map(o => `<li><span><b>สั่งแล้ว</b> เข้า ${oDay(o.arrive)} · ${Object.keys(o.items).length} รายการ</span><button type="button" class="btn quiet" data-undo="${o.t}">ยกเลิก</button></li>`).join('')}</ul>` : ''}
+    ${orderSent(c)}
     <div class="row"><button type="button" class="btn main" data-save${n ? '' : ' hidden'}></button>${rest ? `<button type="button" class="btn" data-more aria-expanded="${all}">${all ? 'ซ่อนที่ยังไม่ต้องสั่ง' : `ดูทั้งหมด ${c.rows.length} รายการ`}</button>` : ''}<span class="grow"></span>${c.ask ? '' : `<button type="button" class="btn quiet" data-edit aria-expanded="${edit}">${edit ? 'เสร็จ' : 'แก้รอบส่ง'}</button>`}</div></section>`;
+}
+// ของที่สั่งแล้วแต่ยังไม่เข้า: เกิน 2 รอบให้ย่อไว้ในบรรทัดเดียว
+const oWhat = (c, items) => { const a = c.rows.filter(r => items[r.item] > 0), u = new Set(a.map(oUnit)); return a.length && a.length <= 2 && u.size === 1 ? a.map(r => `${c.rows.length > 1 ? esc(ORDER.labelOf(r) || r.item) + ' ' : ''}${esc(oq(items[r.item]))}`).join(' · ') + ' ' + [...u][0] : `${Object.keys(items).length} รายการ`; };
+function orderSent(c) {
+  const a = c.sent, list = `<ul class="sent">${a.map(o => `<li><span>${a.length > 2 ? '' : '<b>สั่งแล้ว</b> '}เข้า ${oDay(o.arrive)} · ${oWhat(c, o.items)}${o.note ? ` <i>${esc(o.note)}</i>` : ''}</span><button type="button" class="btn quiet" data-undo="${o.t}">ยกเลิก</button></li>`).join('')}</ul>`;
+  return a.length > 2 ? `<details class="sentAll" data-sent${oOpen.has(c.id) ? ' open' : ''}><summary><b>สั่งแล้ว</b> ${new Set(a.map(o => o.arrive)).size} รอบ เข้า ${oDay(a[0].arrive)} ถึง ${oDay(a.at(-1).arrive)}</summary>${list}</details>` : a.length ? list : '';
 }
 const orderEdit = c => `<div class="oe"><p>เลือกว่าของเข้าวันไหน และต้องสั่งล่วงหน้ากี่วัน</p><div>${[1, 2, 3, 4, 5, 6, 0].map(d => `<label>${WDL[d]}<select data-d="${d}"><option value="">ไม่มีส่ง</option>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}"${c.days[d] === n ? ' selected' : ''}>${n ? `ก่อน ${n} วัน` : 'วันเดียวกัน'}</option>`).join('')}</select></label>`).join('')}<label>ตัดรอบเวลา<input type="time" data-cut value="${c.cut}"></label></div><p><label class="only"><input type="checkbox" class="sw" data-hol${c.hol ? ' checked' : ''}> ไม่ส่งวันหยุดนักขัตฤกษ์</label>${oState().rounds[c.id] ? '<button type="button" class="btn quiet" data-back>คืนค่าเดิม</button>' : ''}</p></div>`;
 // รอบที่ตัดก่อนอยู่บน รอบที่ไม่มีอะไรต้องสั่งอยู่ท้าย
@@ -803,6 +809,29 @@ $('oList').addEventListener('click', e => {
   saveOrders(); orderPage(); document.querySelector(`.oc[data-r="${id}"]`)?.scrollIntoView({ block: 'nearest' });
 });
 $('oList').addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.dataset.k) return; e.preventDefault(); const n = e.target.closest('tr').nextElementSibling?.querySelector(`[data-k=${e.target.dataset.k}]`); n ? n.focus() : e.target.blur(); });
+$('oList').addEventListener('toggle', e => { const id = e.target.matches('[data-sent]') && e.target.closest('.oc').dataset.r; if (id) e.target.open ? oOpen.add(id) : oOpen.delete(id); }, true);
+// วางข้อความสรุปของที่สั่งแล้ว: อ่านให้ดูก่อน กดบันทึกแล้วจึงลงให้
+$('oPaste').addEventListener('click', () => { $('putT').value = ''; putShow(); $('putW').textContent = `วางข้อความสรุปทั้งก้อน บันทึกเข้าร้าน ${O.base.center}`; $('put').showModal(); $('putT').focus(); });
+function putShow() {
+  const t = $('putT').value, seen = new Set(O.base.items.map(i => i.item)); oPut = t.trim() ? ORDER.read(t, [...O.base.items, ...(O.plan?.count || []).filter(c => !seen.has(c.item))], O.at.d) : null;
+  const g = oPut?.groups || [], n = g.reduce((s, x) => s + x.rows.length, 0), bad = oPut?.bad || [], fix = [...new Set(oPut?.fixed || [])].sort();
+  $('putS').innerHTML = !oPut ? '' : [
+    bad.length ? `<div class="bad"><b>อ่านไม่ได้ ${bad.length} บรรทัด จะไม่ถูกบันทึก</b>${bad.map(b => `<p>${esc(b.line)}<small>${esc(b.why)}</small></p>`).join('')}</div>` : '',
+    !n && !bad.length ? '<div class="bad"><b>ยังไม่เจอวันที่กับจำนวน</b><p>แต่ละบรรทัดต้องเป็นแบบ 26/12/26 = 6 Case</p></div>' : '',
+    fix.length ? `<p class="fix">แก้ปีให้แล้ว: ${fix.map(d => `${short(d)} ${d.slice(0, 4)}`).join(', ')}</p>` : '',
+    ...g.map(x => { const one = x.items.length === 1, u = esc(x.items[0].unit); return `<table><thead><tr><th scope="col">${esc(one ? x.items[0].label || x.items[0].item : O.cards.find(c => c.id === x.round)?.name || '')}${x.sizes.map(s => `<small>1 ${esc(s.unit)} = ${oq(s.n)} ${u}</small>`).join('')}</th>${x.items.map(i => `<th scope="col">${one ? u : `${esc(i.label || i.item)}<small>${esc(i.unit)}</small>`}</th>`).join('')}</tr></thead><tbody>${x.rows.map(r => `<tr><th scope="row">${oDay(r.arrive)}${r.note ? `<small>${esc(r.note)}</small>` : ''}</th>${r.q.map(q => `<td>${oq(q)}</td>`).join('')}</tr>`).join('')}</tbody></table>`; }),
+  ].join('');
+  $('putOk').disabled = !n; $('putOk').textContent = n ? `บันทึก ${n} รายการ` : 'บันทึก';
+}
+$('putT').addEventListener('input', putShow);
+$('putNo').addEventListener('click', () => $('put').close());
+$('putF').addEventListener('submit', e => {
+  e.preventDefault(); const st = oState(), g = oPut?.groups || [], n = g.reduce((s, x) => s + x.rows.length, 0); if (!n) return;
+  st.sent = ORDER.put(st.sent, g, Date.now());
+  for (const x of g) for (const i of x.items) { delete st.pend[i.item]; for (const r of x.rows) delete st.draft[`${x.round}|${r.arrive}`]?.[i.item]; } // ยอดรวมที่เคยพิมพ์เองใช้ใบสั่งชุดนี้แทน ไม่บวกซ้ำ
+  for (const x of g) delete oPick[x.round];
+  $('put').close(); saveOrders(); orderPage(); notice(`บันทึกของที่สั่งแล้ว ${n} รายการ เว็บหักออกจากยอดที่ควรสั่งให้แล้ว`);
+});
 $('oSet').addEventListener('submit', e => e.preventDefault());
 $('oSet').addEventListener('change', e => {
   if (e.target.id === 'oBuf') { oState().buf = +e.target.value; saveOrders(); }

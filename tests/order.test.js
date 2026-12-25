@@ -125,3 +125,69 @@ test('ของที่ร้านไม่ใช้ไม่ขึ้น แ�
   assert.ok(names(run([P, it('Seasoning', B, 'EA', { actual: 3 }), it('Seasoning', L, 'BT', { close: 2 })])).includes(B));
   assert.ok(names(run([it('Seasoning', L, 'BT', { close: 2 })])).includes(L));
 });
+
+const SHOP = [it('Protein', 'CHILLED MIDDLE WING WITH TIP 50-60 G', 'KG(18pcs/kg)'), it('Protein', WING, 'KG(18pcs/kg)'), it('Protein', 'สันในไก่ชุบแป้งทอดแช่แข็ง', 'KG(18pcs/kg)'), it('Protein', BONE, 'KG(30pcs/kg)'), it('Produce', 'Farm Frites Crispcoat Fr 10mm.', 'KG(kg/kg)'), it('Produce', 'โคลสลอว์(Coleslaw) 620 กรัม/แพ็ค', 'PAC(620g/pac)'),
+  it('Seasoning', 'พาร์มีซาน ตรา แดรี่โกลด์', 'KG(kg/kg)'), it('Other Foods', 'SWISS BEAR COLESLAW DRESSING (3L X 4)', 'BAG'), it('Other Foods', 'SWISS BEAR NACHO CHEESE SAUCE (1KG X 12)', 'KG'), it('Drinks', 'นมสดพลาสเจอร์ไรส์รสจืด 2000 cc.', 'BT(2000cc/bt)'), it('Packaging supplies', 'STK.Garlic Parmesan2x2cm(1Rol@2000EA)', 'EA')];
+const read = (t, d = '2026-12-25') => O.read(t, SHOP, d), flat = r => r.groups.map(g => [g.round, g.items.map(i => i.label).join('/'), ...g.rows.map(x => [x.arrive.slice(2), ...x.q].join(' '))]);
+
+test('อ่านข้อความสรุปของที่สั่งแล้ว', () => {
+  const r = read(`🍗ร้านตัวอย่าง🍗
+
+Boneless/Tender สั่งล่วงหน้า 3 วัน
+สั่งเข้า
+28/12/26 = 28/14 KG
+4/1/26 = 42/0 KG
+
+Coleslaw ล่วงหน้า7วัน
+29/12/26 = 20 Bag
+
+Classic Wing ปีก/น่อง ล่วงหน้า7วัน
+สั่งเข้า
+27/12/26 = 3/4 Bag
+01/01/27 = 6/7 Bag
+
+FF ล่วงหน้า7วัน สั่งเข้า
+31/12/26 = 2 Case **คลังDC**
+2/1/26 = 3 Case**คลังDC** 
+
+Pamesan Cheese
+4/01/27 = 1 Case`);
+  assert.deepEqual(flat(r), [['frozen', 'Boneless/Tender', '26-12-28 28 14', '27-01-04 42 0'], ['slaw', 'Coleslaw', '26-12-29 20'], ['wing', 'ปีก/น่อง', '26-12-27 6 8', '27-01-01 12 14'], ['ff', 'FF', '26-12-31 30', '27-01-02 45'], ['parm', 'Parmesan', '27-01-04 8']]);
+  assert.deepEqual(r.bad, []); assert.deepEqual(r.fixed, ['2027-01-04', '2027-01-02'], 'พิมพ์ปีเก่าตอนข้ามปี'); assert.equal(r.groups[3].rows[0].note, 'คลังDC');
+  assert.equal(r.groups[0].items[0].item, BONE); assert.equal(r.groups[2].items[1].item, WING);
+});
+
+test('อ่านข้อความแบบอื่นที่คนพิมพ์ต่างกัน', () => {
+  assert.deepEqual(flat(read('Tender / Boneless\n28/12 = 14/28 กก.')), [['frozen', 'Tender/Boneless', '26-12-28 14 28']], 'เรียงตามหัวข้อ ไม่ใส่ปี');
+  assert.deepEqual(flat(read('Classic wing\n5/1/2570 : 1/2 ถุง')), [['wing', 'ปีก/น่อง', '27-01-05 2 4']], 'พ.ศ. และไม่บอกว่าปีกหรือน่อง');
+  assert.deepEqual(flat(read('- FF 28-12-69 = 1 ลัง\n- นม 26/12/26 4 ขวด')), [['ff', 'FF', '26-12-28 15'], ['milk', 'นม', '26-12-26 4']], 'ชื่ออยู่บรรทัดเดียวกับวัน');
+  assert.deepEqual(flat(read('น่องปีก\n28/12/26 = 6 KG\nNacho Cheese ล่วงหน้า 3 วัน\n30/12/26 = 12 kg')), [['wing', 'น่อง', '26-12-28 6'], ['sauce', '', '26-12-30 12']], 'หน่วยกิโล และชื่อที่ไม่อยู่ในตารางย่อ');
+  assert.deepEqual(flat(read('FF\n31/12/26 = 2 Case\n31/12/26 = 1 Case คลัง DC')), [['ff', 'FF', '26-12-31 45']], 'วันเดียวกันในข้อความเดียวบวกกัน');
+});
+
+test('บรรทัดที่อ่านไม่ได้ต้องบอก ไม่เดาและไม่เงียบ', () => {
+  const why = t => { const r = read(t); return [r.groups.length, ...r.bad.map(b => b.why)]; };
+  assert.deepEqual(why('Boneless/Tender\n28/12/26 = 28 KG'), [0, 'หัวข้อมี 2 ชื่อ แต่มีตัวเลข 1 ตัว']);
+  assert.deepEqual(why('ของใหม่\n28/12/26 = 28 KG'), [0, 'ไม่รู้จัก "ของใหม่"']);
+  assert.deepEqual(why('FF\n31/2/27 = 2 Case'), [0, 'วันที่ไม่ถูก']);
+  assert.deepEqual(why('FF\n15/7/26 = 2 Case'), [0, 'วันที่ไม่ถูก']);
+  assert.deepEqual(why('FF\n28/12/26 = 2 Bag'), [0, 'ไม่รู้ว่า 1 Bag เท่ากับกี่ KG']);
+  assert.deepEqual(why('28/12/26 = 2 Case'), [0, 'ไม่มีชื่อของอยู่ข้างบน']);
+  assert.deepEqual(O.read('FF\n28/12/26 = 2 Case', SHOP.slice(0, 2), '2026-12-25').bad.map(b => b.why), ['ไม่มี FF ในรายงานของร้านนี้']);
+  assert.deepEqual(why('สวัสดี\nขอบคุณครับ'), [0]);
+});
+
+test('วางซ้ำไม่บวกซ้ำ แก้จำนวนได้ และของวันอื่นอยู่ครบ', () => {
+  const a = O.put([{ round: 'ff', arrive: '2026-12-30', t: 5, items: { [SHOP[4].item]: 30 } }], read('FF\n28/12/26 = 2 Case\n31/12/26 = 2 Case\nปีก/น่อง\n28/12/26 = 1/2 Bag').groups, 100);
+  assert.deepEqual(a.map(o => [o.round, o.arrive.slice(5), ...Object.values(o.items)].join(' ')), ['ff 12-30 30', 'ff 12-28 30', 'ff 12-31 30', 'wing 12-28 2 4']);
+  assert.equal(new Set(a.map(o => o.t)).size, 4, 'ยกเลิกได้ทีละรอบ');
+  const b = O.put(a, read('FF\n28/12/26 = 3 Case\n31/12/26 = 0 Case\nน่อง\n28/12/26 = 5 Bag').groups, 200);
+  assert.deepEqual(b.map(o => [o.round, o.arrive.slice(5), ...Object.values(o.items)].join(' ')).sort(), ['ff 12-28 45', 'ff 12-30 30', 'wing 12-28 10', 'wing 12-28 2']);
+});
+
+test('ของที่ยังไม่เข้าเอามาใช้ก่อนไม่ได้ และรอบที่สั่งไว้เกิน 8 วันยังหารอบว่างเจอ', () => {
+  const items = [it('Protein', WING, 'KG', { actual: 200, close: 15 })], s = (d, q) => ({ round: 'wing', arrive: d, t: +d.slice(8), items: { [WING]: q } });
+  const r = row(run(items, { st: { sent: [s('2026-12-24', 100)] } }), WING); // เหลือ 15 ใช้วันละ 10: 22 ขาด ของเข้า 24
+  assert.ok(r.short); assert.equal(r.until, '2026-12-21'); assert.equal(r.need, 0, 'วันที่ 24–28 ใช้ 40 จาก 100');
+  const all = [...Array(12)].map((_, i) => s(O.add('2026-12-21', i), 10)), c = card(run(items, { st: { sent: all } }), 'wing'); assert.equal(c.slot.arrive, '2027-01-02'); assert.equal(c.sent.length, 12);
+});
