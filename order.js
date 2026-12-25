@@ -1,0 +1,131 @@
+// คำนวณของที่ต้องสั่ง: รอบส่ง เวลาตัดรอบ ของที่เหลือ ของที่สั่งไว้แล้ว และยอดใช้ต่อวัน ไม่แตะหน้าเว็บ จึงทดสอบแยกได้
+const ORDER = (() => {
+  const DAY = 864e5, add = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10), gap = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
+  const dow = d => new Date(d + 'T00:00:00Z').getUTCDay(), EPS = 1e-6;
+
+  // ชื่อหมวดเรียงเหมือนแท็บใน e-Ordering
+  const CATS = ['Supplies Used', 'วัตถุดิบ-แบรนด์', 'Frozen-wing', 'Sauce', 'Packaging', 'อื่น ๆ'];
+  // days = {วันที่ของเข้า (0 = อาทิตย์): ต้องสั่งล่วงหน้ากี่วัน}, cut = เวลาตัดรอบ, hol = ไม่ส่งวันหยุดนักขัตฤกษ์, ask = ตารางรอบส่งไม่ได้บอกไว้ ต้องให้คนตรวจ
+  const every = (list, n) => Object.fromEntries(list.map(d => [d, n]));
+  const ROUNDS = [
+    { id: 'supply', cat: 0, name: 'ของใช้และทำความสะอาด', days: { 2: 4, 5: 4 }, cut: '10:00' },
+    { id: 'wing', cat: 1, name: 'Classic wing', days: every([0, 1, 2, 3, 4, 5, 6], 7), cut: '10:00' },
+    { id: 'ff', cat: 1, name: 'เฟรนช์ฟรายส์', days: every([1, 2, 3, 4, 5, 6], 7), cut: '10:00', hol: true },
+    { id: 'slaw', cat: 1, name: 'Coleslaw', days: every([2, 4, 6], 7), cut: '10:00' },
+    { id: 'parm', cat: 1, name: 'พาร์มีซานชีส', days: every([2, 4, 6], 7), cut: '10:00', ask: 'ตารางรอบส่งไม่ได้บอกวันที่พาร์มีซานเข้า ตอนนี้ตั้งไว้เท่ากับ Coleslaw' },
+    { id: 'frozen', cat: 2, name: 'Boneless / Tender', days: every([1, 3, 5], 3), cut: '10:00' },
+    { id: 'sauce', cat: 3, name: 'Sauce และผงปรุงรส', days: { 1: 4, 3: 3, 5: 3 }, cut: '09:00' },
+    { id: 'pack', cat: 4, name: 'Packaging', days: { 2: 4, 5: 4 }, cut: '10:00' },
+    { id: 'milk', cat: 5, name: 'นม', days: every([2, 4, 6], 1), cut: '15:00' },
+    { id: 'drink', cat: 5, name: 'ไทยน้ำทิพย์', days: every([1, 4], 1), cut: '', ask: 'ตารางรอบส่งไม่ได้บอกว่าไทยน้ำทิพย์ต้องสั่งล่วงหน้ากี่วัน ตอนนี้ตั้งไว้ 1 วัน' },
+    { id: 'rest', cat: 5, name: 'ของที่ไม่อยู่ในตารางหมวดสั่ง', days: { 2: 4, 5: 4 }, cut: '10:00', ask: 'ของกลุ่มนี้ไม่อยู่ในตารางหมวดสั่ง ตอนนี้ตั้งรอบไว้เท่ากับของแห้ง' },
+  ];
+  // จัดเข้ารอบจากชื่อกลุ่มและชื่อ Item เท่านั้น Item ใหม่ในกลุ่มเดิมเข้ารอบเอง ที่ไม่รู้จักไปอยู่กลุ่มท้าย ไม่หายไปไหน
+  const PARM = /พาร์มี|พาเม|parmesan/i;
+  function roundOf(group, item) {
+    const g = String(group || ''), n = String(item || '');
+    if (/cleaning suppl|supplies used/i.test(g)) return 'supply';
+    if (/^packag/i.test(g)) return 'pack';
+    if (/^seasoning/i.test(g)) return PARM.test(n) ? 'parm' : 'sauce';
+    if (/^sauce/i.test(g) || /batter mix|coleslaw dressing|mayonnaise|nacho cheese|butter flavou?red/i.test(n)) return 'sauce';
+    if (/^drink/i.test(g)) return /^นม|นมสด|milk/i.test(n) ? 'milk' : 'drink';
+    if (/wing ?stick|middle wing|chilled.*wing/i.test(n)) return 'wing';
+    if (PARM.test(n)) return 'parm';
+    if (/farm frites|french fr(y|ies)|เฟรนช์ฟราย/i.test(n)) return 'ff';
+    if (/coleslaw|โคลสลอว์/i.test(n)) return 'slaw';
+    if (/สันในไก่|เนื้อน่องไก่|boneless|tender/i.test(n)) return 'frozen';
+    return 'rest';
+  }
+
+  // วันหยุดนักขัตฤกษ์: วันที่ตายตัวใช้ทุกปี วันพระและวันชดเชยต้องเติมปีต่อปี
+  const FIXED = ['01-01', '04-06', '04-13', '04-14', '04-15', '05-01', '05-04', '06-03', '07-28', '08-12', '10-13', '10-23', '12-05', '12-10', '12-31'];
+  const MOVING = ['2027-02-21', '2027-02-22', '2027-05-20', '2027-07-18', '2027-07-19', '2027-10-25', '2027-12-06'];
+  const holiday = d => FIXED.includes(d.slice(5)) || MOVING.includes(d);
+
+  // เวลาไทยเสมอ ไม่ขึ้นกับเครื่อง
+  const now = ms => { const t = new Date(ms + 7 * 36e5).toISOString(); return { d: t.slice(0, 10), t: t.slice(11, 16) }; };
+  // รอบถัดไปของกลุ่มนี้: order = วันสุดท้ายที่สั่งได้, arrive = วันของเข้า, next = วันของเข้ารอบถัดจากนั้น, late = วันนี้แต่เลยเวลาตัดรอบแล้ว
+  function slots(r, at, n = 8) {
+    const out = [], ok = d => r.days[dow(d)] != null && !(r.hol && holiday(d));
+    for (let k = 0; k < 60 && out.length <= n; k++) {
+      const a = add(at.d, k); if (!ok(a)) continue;
+      const o = add(a, -r.days[dow(a)]); if (o < at.d) continue;
+      out.push({ order: o, arrive: a, late: o === at.d && !!r.cut && at.t >= r.cut });
+    }
+    out.forEach((s, i) => { s.next = out[i + 1]?.arrive; });
+    return out.slice(0, n).filter(s => s.next);
+  }
+
+  /* สั่งทีละเท่าไร: ใช้ขั้นต่ำที่รู้แน่ก่อน ไม่งั้นอ่านจากชื่อ เช่น (1x20x50) = 1,000
+     ชื่อบอกขนาดลัง แต่บางตัวสั่งเป็นแพ็คได้ จึงต้องหารยอดรับจริงลงตัว ถ้าไม่ลงตัวลดลงเป็นแพ็ค */
+  const KNOWN = [[/^(สันในไก่|เนื้อน่องไก่)/, 14], [/middle wing|wingstick/i, 2], [/farm frites/i, 15], [/พาร์มีซาน/, 8]];
+  function packOf(i, perDay = 0) {
+    const name = i.item, U = String(i.unit || '').split('(')[0].trim().toUpperCase();
+    if (U === 'KG') { const k = KNOWN.find(([re]) => re.test(name)); if (k) return k[1]; }
+    const inside = [...name.matchAll(/\(([^()]*\d[^()]*[x*@][^()]*\d[^()]*)\)/gi)].map(m => m[1]).pop() || (/(?:^|\s)(\d+(?:\s*[x*]\s*[\d.]+)+\s*(?:l|lt|kg))\b/i.exec(name) || [])[1];
+    if (!inside) return 1;
+    let t = inside.split(/[x*@]/i).map(s => /([\d.]+)\s*([a-zก-๙]*)/i.exec(s)).filter(Boolean).map(m => ({ n: +m[1], u: m[2].toLowerCase() }));
+    t = t.filter(x => !/^(g|ml|l|lt|cc|cm|mm|กรัม|ลิตร)$/.test(x.u) && !(x.u === 'kg' && U !== 'KG'));
+    if (/^(PAC|ROL|BOX|CTN)$/.test(U) && t.length > 1) { const p = t.findIndex(x => U === 'PAC' && /^pac|^pck/.test(x.u) || U === 'ROL' && /^rol/.test(x.u)); t = t.slice(0, p > 0 ? p + 1 : U === 'BOX' ? t.length : -1); }
+    const frac = [i.open, i.close].some(v => Math.abs(v - Math.round(v)) > EPS); if (U === 'EA' && frac) return 1; // นับเป็นเศษได้ แปลว่าหน่วยนี้คือทั้งลังแล้ว
+    const c = []; for (let k = t.length - 1, p = 1; k >= 0; k--) { p *= t[k].n; if (Number.isInteger(p) && p > 1 && !c.includes(p)) c.push(p); }
+    if (!c.length) return 1;
+    if (i.recv > 0) return c.filter(p => Math.abs(i.recv / p - Math.round(i.recv / p)) < EPS).pop() || 1;
+    return c.filter(p => p <= perDay * 30).pop() || c[0];
+  }
+
+  /* คำนวณทั้งหน้า
+     base = รายงานล่าสุดของสาขา, count = {date, list:[{item,count}]} จากไฟล์ Closing ที่ใหม่กว่า, olds = รายงานรอบอื่นของสาขาเดียวกัน
+     st = ค่าที่คนใส่ {stock:{item:{v,d}}, pend:{item:{v,at,t}}, pack, rounds, sent:[{round,arrive,t,items}], rate, buf}, week = ผลจาก COGS.weekSplit, at = {d,t} */
+  function build({ base, count, olds = [], st = {}, week, at, pick = {} }) {
+    const sent = st.sent || [], buf = st.buf ?? 1, N = gap(base.start, base.end) + 1;
+    const f = week && !week.real && week.per[0] > 0 && week.per[1] > 0 ? week.per.map(p => p * (week.n[0] + week.n[1])) : [1, 1];
+    const w = d => { const x = dow(d); return f[x >= 1 && x <= 4 ? 0 : 1]; }, load = (a, b) => { let t = 0; for (let d = a; d <= b; d = add(d, 1)) t += w(d); return t; };
+    const cnt = count && count.date > base.end ? new Map(count.list.filter(c => c.count != null).map(c => [c.item, c.count])) : new Map();
+    const came = (n, a, b, t = 0) => sent.reduce((s, o) => s + (o.arrive >= a && o.arrive <= b && o.t > t ? o.items[n] || 0 : 0), 0); // ของที่บันทึกว่าสั่งแล้ว เข้าช่วงนี้
+    const items = [...base.items]; const have = new Set(items.map(i => i.item));
+    for (const c of count?.list || []) if (cnt.has(c.item) && !have.has(c.item)) items.push({ group: c.group, item: c.item, unit: c.unit, open: 0, recv: 0, actual: 0, close: 0 });
+
+    const cards = ROUNDS.map(r => { const own = st.rounds?.[r.id]; return own ? { ...r, ...own, ask: '' } : { ...r }; }).map(r => {
+      const all = slots(r, at), done = new Set(sent.filter(o => o.round === r.id).map(o => o.arrive)), free = all.filter(s => !done.has(s.arrive));
+      return { ...r, slots: free, slot: free.find(s => s.arrive === pick[r.id]) || free.find(s => !s.late) || null, sent: sent.filter(o => o.round === r.id && o.arrive >= at.d).sort((a, b) => a.arrive < b.arrive ? -1 : 1), rows: [] };
+    });
+    const by = Object.fromEntries(cards.map(c => [c.id, c]));
+
+    for (const i of items) {
+      const c = by[roundOf(i.group, i.item)], n = i.item, typed = st.stock?.[n], use = typed && typed.d > (cnt.has(n) ? count.date : base.end) ? typed : null;
+      // ใช้วันละ: จากรายงาน ถ้ามียอดนับใหม่และสมเหตุผลให้รวมเข้าไปด้วย ถ้ารายงานไม่มียอดใช้ ดูรอบก่อน แล้วจึงคิดจากยอดที่นับได้
+      let rate = Math.max(0, i.actual) / N, from = rate > 0 ? 'report' : '', stock = i.close, day = base.end, soft = false;
+      if (!rate) { const o = olds.find(o => o.start && o.items.some(x => x.item === n && x.actual > 0)); if (o) { rate = o.items.find(x => x.item === n).actual / (gap(o.start, o.end) + 1); from = 'old'; stock = Math.max(0, i.close - rate * N); soft = true; } }
+      const measured = (v, d) => { // ใช้ไปเท่าไรตั้งแต่ต้นรอบจนถึงสิ้นวัน d เมื่อนับได้ v
+        const span = gap(base.end, d), used = i.close + came(n, add(base.end, 1), d) - v, near = rate * span; if (span < 0) return;
+        if (from === 'report') { if (span > 0 && used >= near * .3 && used <= near * 3) rate = (i.actual + used) / (N + span); }
+        else if (used > EPS) { rate = used / (N + span); from = 'count'; }
+        else if (!rate) from = 'still';
+      };
+      if (cnt.has(n)) { measured(cnt.get(n), count.date); stock = cnt.get(n); day = count.date; soft = false; }
+      if (use) { if (from !== 'report') measured(use.v, add(use.d, -1)); stock = use.v; day = add(use.d, -1); soft = false; }
+      if (!rate && st.rate?.[n] > 0) { rate = st.rate[n]; from = 'kept'; }
+
+      const yest = add(at.d, -1), raw = stock + came(n, add(day, 1), yest) - (day < yest ? rate * load(add(day, 1), yest) : 0), left = Math.max(0, raw);
+      const own = st.pend?.[n], mine = own && own.at === day ? own : null, S = c.slot;
+      const pend = (mine ? mine.v : 0) + (S ? came(n, at.d, S.arrive, mine ? mine.t : 0) : 0), auto = S ? came(n, at.d, S.arrive) : 0;
+      const pack = st.pack?.[n] > 0 ? st.pack[n] : packOf(i, rate);
+      const row = { item: n, group: i.group, unit: i.unit, rate, from, left, about: !use && (soft || day < yest), typed: !!use, pend, mine: !!mine, auto, pack, packOwn: st.pack?.[n] > 0, day, need: 0, qty: 0, until: null, short: false };
+      if (rate > EPS) {
+        let x = raw + pend, d = at.d, k = 0; while (k < 120 && x >= rate * w(d) - EPS) { x -= rate * w(d); d = add(d, 1); k++; }
+        row.lasts = k; row.until = k ? add(d, -1) : null;
+        if (S) {
+          const atA = raw + pend - (S.arrive > at.d ? rate * load(at.d, add(S.arrive, -1)) : 0);
+          row.short = atA < -EPS; row.need = Math.max(0, rate * load(S.arrive, add(S.next, buf - 1)) - Math.max(0, atA));
+          row.qty = row.need > EPS ? Math.round(Math.ceil(row.need / pack - EPS) * pack * 1000) / 1000 : 0;
+        }
+      }
+      c.rows.push(row);
+    }
+    for (const c of cards) if (c.slot) c.cover = add(c.slot.next, -1);
+    return { cards: cards.filter(c => c.rows.length), ratio: f[1] / f[0], at };
+  }
+  return { CATS, ROUNDS, roundOf, holiday, now, slots, packOf, build, add, dow };
+})();
+if (typeof module !== 'undefined') module.exports = ORDER;

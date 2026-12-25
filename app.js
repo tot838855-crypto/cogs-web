@@ -150,7 +150,7 @@ async function readFiles(files) {
       got.push(...p.records);
       const c = p.records.length ? null : sheets.map(x => COGS.parseCount(x.rows)).find(Boolean);
       const mx = p.records.length || c ? [] : sheets.map(x => COGS.parseMix(x.rows, sheets.length > 1 ? `${f.name} › ${x.name}` : f.name)).filter(Boolean);
-      if (c) pending = { count: c, file: f.name };
+      if (c) pending = { count: c, file: f.name, ...(location.hash === '#order' && { fresh: 1 }) };
       else if (mx.length) sold.push(...mx);
       else if (!p.records.length) {
         const m = p.errors.find(e => e.missing);
@@ -167,6 +167,7 @@ async function readFiles(files) {
   for (const m of sold) { if (mixes[m.id]?.week) m.week = mixes[m.id].week; mixes[m.id] = m; weeks.delete(m.id); }
   if (sold.length) { mixCur = [...sold].sort(byDate)[0].id; saveMix(); }
   const cnt = pending;
+  if (cnt?.fresh && rec()) { cur = orderBase().id; const at = ORDER.now(Date.now()), y = at.t < '15:00' ? ORDER.add(at.d, -1) : at.d, min = COGS.addDays(rec().end, 1); cnt.date = y < min ? min : y; delete cnt.fresh; } // หน้าสั่งของ: ไฟล์ที่เพิ่งส่งออกมาคือยอดล่าสุด
   const ok = got.length === 1 ? `อ่านแล้ว ${got[0].items.length} รายการ · ${span(got[0])}` : got.length ? `อ่านแล้ว ${got.length} รอบ เลือกดูได้จากช่องด้านบน` : '';
   if (cnt) {
     attach();
@@ -175,13 +176,14 @@ async function readFiles(files) {
       const names = new Set(rec().items.map(i => i.item)), hit = cnt.count.filter(c => names.has(c.item)).length;
       if (hit < cnt.count.length / 2) bad.push(`ไฟล์ Closing มีชื่อ Item ตรงกับรอบ ${span(rec())} แค่ ${hit} จาก ${cnt.count.length} รายการ อาจเป็นไฟล์ของสาขาอื่น`);
     }
-    if (location.hash !== '#plan') location.hash = '#plan';
+    if (!/^#(plan|order)$/.test(location.hash)) location.hash = '#plan';
   } else if (sold.length && !got.length) location.hash = '#mix';
   else if (got.length && /^#(mix|files)$/.test(location.hash)) location.hash = '';
   const okC = cnt && rec() ? `อ่านยอดนับแล้ว ${cnt.count.length} รายการ · นับ ${span({ start: plans[cur].date, end: plans[cur].date })} ถ้าเป็นวันอื่น แก้วันที่ได้ด้านล่าง` : '';
   const okM = sold.length ? `อ่านรายงานขายแล้ว · ${sold.map(span).join(', ')}` : '';
   notice([ok, okC, okM, ...bad].filter(Boolean).join('\n'), bad.length > 0);
   render();
+  if (location.hash === '#order') return;
   if (cnt && rec()) { if (!plans[cur].sale && !link) $('pSale').focus({ preventScroll: true }); }
   else if (got.length === 1 && !rec().sale && !link && !$('top').hidden) $('sale').focus({ preventScroll: true });
 }
@@ -189,7 +191,7 @@ async function readFiles(files) {
 /* ---------- แสดงผล ---------- */
 // ver เปลี่ยนทุกครั้งที่ข้อมูลเปลี่ยน แท็บที่วาดไว้แล้วและข้อมูลยังเหมือนเดิม แค่เปิดกลับมา ไม่วาดซ้ำ
 let ver = 0; const drawn = {};
-const marks = () => { const h = location.hash, on = { '#plan': 'tab2', '#mix': 'tab3', '#files': 'tab4' }[h] || 'tab1'; for (const id of ['tab1', 'tab2', 'tab3', 'tab4']) id === on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'); };
+const marks = () => { const h = location.hash, on = { '#plan': 'tab2', '#mix': 'tab3', '#files': 'tab4', '#order': 'tab5' }[h] || 'tab1'; for (const id of ['tab1', 'tab2', 'tab3', 'tab4', 'tab5']) id === on ? $(id).setAttribute('aria-current', 'page') : $(id).removeAttribute('aria-current'); };
 // ให้ปุ่มเริ่มเด้งก่อนหนึ่งเฟรม แล้วค่อยทำงานหนัก
 const soon = f => { let ran = 0; const go = () => ran++ || f(); requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 120); };
 // กดปุ่มในแถบเลือก: ย้ายแผ่นที่เลือกทันที แล้วค่อยวาดตาราง
@@ -199,21 +201,22 @@ function render(same) {
   if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
   attach();
   const files = location.hash === '#files'; $('fmain').hidden = !files; document.body.classList.toggle('atFiles', files);
-  if (files) { for (const id of ['empty', 'foot', 'pickBox', 'top', 'main', 'mmain', 'ptop', 'pmain']) $(id).hidden = true; document.body.classList.remove('blank'); marks(); return shelfPage(); }
-  const mix = location.hash === '#mix', m = mix ? mixRec() : null;
+  if (files) { for (const id of ['empty', 'foot', 'pickBox', 'top', 'main', 'mmain', 'omain', 'ptop', 'pmain']) $(id).hidden = true; document.body.classList.remove('blank'); marks(); return shelfPage(); }
+  const mix = location.hash === '#mix', m = mix ? mixRec() : null, order = location.hash === '#order';
   const r = rec(), on = !!r, plan = location.hash === '#plan', p = plan && on ? plans[cur] : null, show = mix ? !!m : plan ? !!p : on;
   $('empty').hidden = show; $('foot').hidden = !show; $('pickBox').hidden = mix ? !m : !on;
-  $('mmain').hidden = !m; $('top').hidden = $('main').hidden = plan || mix || !on; $('ptop').hidden = $('pmain').hidden = !p;
-  document.body.classList.toggle('blank', !show); emptyText(plan, r, mix);
+  $('mmain').hidden = !m; $('omain').hidden = !(order && on); $('top').hidden = $('main').hidden = plan || mix || order || !on; $('ptop').hidden = $('pmain').hidden = !p;
+  document.body.classList.toggle('blank', !show); emptyText(plan, r, mix, order);
   marks();
   document.querySelectorAll('.keep').forEach(e => e.hidden = !store.local);
-  $('footT').textContent = mix ? 'รายงานขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น เปิดในเครื่องอื่นให้อัปโหลดไฟล์เดิมอีกครั้ง' : 'ไฟล์และยอดขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ถ้าจะย้ายเครื่อง ให้ดาวน์โหลด Excel แล้วอัปโหลดในเครื่องใหม่';
+  $('footT').textContent = order ? 'ยอดที่พิมพ์และรายการที่สั่งแล้วเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ใช้เครื่องเดิมทุกครั้งที่สั่งของ' : mix ? 'รายงานขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น เปิดในเครื่องอื่นให้อัปโหลดไฟล์เดิมอีกครั้ง' : 'ไฟล์และยอดขายเก็บอยู่ในเบราว์เซอร์นี้เท่านั้น ถ้าจะย้ายเครื่อง ให้ดาวน์โหลด Excel แล้วอัปโหลดในเครื่องใหม่';
   if (mix) { if (m || store.ready || store.local) $('loading').textContent = ''; if (m) mixPage(m); return; }
   if (!on) { A = null; if (store.ready || store.local) $('loading').textContent = ''; return; }
   syncSheet(r, p);
   if (drawn.a !== ver) { A = analyze(r); drawn.a = ver; }
   const all = [...recs.values()].sort(byDate), many = new Set(all.map(x => x.center)).size > 1;
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
+  if (order) { $('loading').textContent = ''; return orderPage(); }
   if (plan) { $('loading').textContent = ''; if (p && drawn.plan !== ver) { planPage(r, p); drawn.plan = ver; } return; }
   if (drawn.main === ver) return;
   drawn.main = ver;
@@ -511,16 +514,21 @@ const one = d => span({ start: d, end: d }), short = d => one(d).replace(/ \d{4}
 function attach() {
   const r = rec(); if (!pending || !r || !r.end) return;
   const old = plans[cur];
+  if (old && pending.date && pending.date !== old.date) old.sale = old.waste = old.auto = null; // ยอดขายเดิมเป็นของช่วงวันเก่า
   plans[cur] = { date: old?.date ?? COGS.addDays(r.end, 1), sale: old?.sale ?? null, waste: old?.waste ?? null, recv: old?.recv ?? {}, guess: old?.guess ?? {}, ...pending };
   pending = null; savePlans(); pView = '';
 }
-function emptyText(plan, r, mix) {
+function emptyText(plan, r, mix, order) {
   if (!$('ePlate')) { const c = $('plate').cloneNode(true); c.id = 'ePlate'; $('empty').append(c); plate(c, { food: {}, paper: {}, total: { pct: null, target: COGS.TARGETS.total } }); } // หน้าปัดว่าง รอไฟล์
   const nb = a => a.map(x => `<span class="nb">${esc(x)}</span>`).join(' ');
-  $('ePlate').hidden = !!mix;
+  $('ePlate').hidden = !!(mix || order);
   if (mix) {
     $('eHead').innerHTML = nb(['วางรายงานขาย', 'แล้วดูว่าอะไรขายดี']); $('eLead').textContent = 'สรุป Top by Flavour และ Top by Protein พร้อมสัดส่วนให้จากไฟล์เดียว';
     $('eDrop').textContent = 'เลือกไฟล์ หรือลากมาวางที่นี่'; $('eNote').textContent = 'รายงานขายจากระบบ (.xlsx, .xls, .csv) ที่มีหัวตาราง Name และ Quantity Sold'; return;
+  }
+  if (order) {
+    $('eHead').innerHTML = nb(['วางไฟล์สต็อก', 'แล้วรู้ว่าต้องสั่งอะไร']); $('eLead').textContent = 'คำนวณจากของที่เหลือ ยอดใช้ต่อวัน และรอบส่งของแต่ละหมวด บอกทั้งจำนวนและเวลาตัดรอบ';
+    $('eDrop').textContent = 'เลือกไฟล์ หรือลากมาวางที่นี่'; $('eNote').textContent = 'All Items Status by Cost Center จาก myInventory (.xlsx, .xls, .csv) มีไฟล์ Closing ล่าสุดด้วยยิ่งแม่น'; return;
   }
   $('eHead').innerHTML = nb(!plan ? ['วางไฟล์สต็อก', 'แล้วดู COG ได้ทันที'] : r ? ['วางไฟล์ Closing', 'แล้วดู COG ล่วงหน้า'] : ['ดู COG ล่วงหน้า', 'ก่อนรายงานออก']);
   $('eLead').textContent = !plan ? 'รู้ว่าต้นทุนเกินเป้าเท่าไหร่ และรายการไหนของหายหรือของเกิน จากรายงานไฟล์เดียว'
@@ -663,21 +671,145 @@ function dayTable(m) {
 }
 // รายงานขายไม่แยกรายวัน จึงแบ่งตามยอดขายรายวันของสาขา ชื่อร้านในไฟล์บอกสาขาให้เอง ไม่ต้องพิมพ์
 const weeks = new Map();
-function weekOf(m) {
+const weekOf = m => split(m, m.id, w => { if (mixes[m.id]) { mixes[m.id].week = w; saveMix(); } }, () => location.hash === '#mix' && mixCur === m.id && mixes[m.id] && dayTable(mixes[m.id]));
+function split(m, id, keep, redraw) {
   if (COGS.weekSplit(m.start, m.end)) return null;
-  const id = m.id; let s = weeks.get(id); if (s) return s;
+  let s = weeks.get(id); if (s) return s;
   weeks.set(id, s = { busy: true });
   (async () => {
     const b = dirOf(m.center), got = b && sheetId ? { id: sheetId, tab: b.t, sure: true } : await BRANCH.open(m.center).then(g => g && { id: g.id, tab: g.hit.t, sure: true }) || (tabOf(m.center) && { id: link.id, tab: tabOf(m.center) });
     if (!got) return 'who';
     const t = await SALES.reader(got.id, SALES.web)(got.tab, m.center, m.start, m.end); if (!t.mine && !got.sure) return 'who';
     const w = COGS.weekSplit(m.start, m.end, t.days); if (!w) return 'few';
-    if (mixes[id]) { mixes[id].week = w; saveMix(); }
-  })().catch(e => e?.code === 'tab' || e?.code === 'year' ? 'few' : 'net').then(why => { s.busy = false; s.why = why; if (location.hash === '#mix' && mixCur === id && mixes[id]) dayTable(mixes[id]); });
+    keep(w);
+  })().catch(e => e?.code === 'tab' || e?.code === 'year' ? 'few' : 'net').then(why => { s.busy = false; s.why = why; redraw(); });
   return s;
 }
 $('mSort').addEventListener('click', e => { if (e.target.dataset.s) { mixSort = e.target.dataset.s; pick(e.target, () => mixRec() && mixPage(mixRec())); } });
 $('mDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { delete mixes[mixCur]; mixCur = null; saveMix(); notice(''); render(); scrollTo({ top: 0 }); }));
+
+/* ---------- แท็บสั่งของ ---------- */
+// orders[ชื่อร้าน] = {stock, pend, pack, rounds, sent, draft, rate, buf, week} ค่าที่คนใส่ เก็บในเบราว์เซอร์ (ตัวคำนวณอยู่ใน order.js)
+let orders = {}, O = null, oCat = '', oAll = new Set(), oEdit = '', oPick = {}, oRows = [];
+try { orders = JSON.parse(localStorage.getItem('cogs-web:order') || '{}') || {}; } catch {}
+const saveOrders = () => { try { localStorage.setItem('cogs-web:order', JSON.stringify(orders)); } catch { notice('เบราว์เซอร์นี้ไม่ให้บันทึกข้อมูล รายการที่สั่งแล้วจะหายเมื่อปิดหน้า', true); } };
+const WD = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'], WDL = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัส', 'ศุกร์', 'เสาร์'], oDay = d => `${WD[ORDER.dow(d)]} ${short(d)}`;
+const oRel = d => d === O.at.d ? 'วันนี้' : d === ORDER.add(O.at.d, 1) ? 'พรุ่งนี้' : oDay(d), oBy = c => `${oRel(c.slot.order)}${c.cut ? ` ก่อน ${c.cut}` : ''}`;
+// ใช้รายงานล่าสุดของร้านที่เลือกอยู่เสมอ ถึงจะเปิดดูรอบเก่าในแท็บอื่น
+const orderBase = () => { const c = rec()?.center; return [...recs.values()].filter(r => r.center === c && r.start && r.end).sort(byDate)[0] || null; };
+const oState = () => { const s = orders[orderBase().center] ??= {}; for (const k of ['stock', 'pend', 'pack', 'rounds', 'draft', 'rate']) s[k] ??= {}; s.sent ??= []; s.buf ??= 1; return s; };
+function orderCalc() {
+  const base = orderBase(), st = oState(), p = plans[base.id], at = ORDER.now(Date.now());
+  const w = COGS.weekSplit(base.start, base.end) || (st.week?.id === base.id ? st.week.w : null); if (!w) split(base, 'o:' + base.id, w => { st.week = { id: base.id, w }; saveOrders(); }, () => location.hash === '#order' && orderPage());
+  O = ORDER.build({ base, count: p ? { date: p.date, list: p.count } : null, olds: [...recs.values()].filter(r => r.center === base.center && r.id !== base.id && (r.end || '') < base.end).sort(byDate), st, week: w, at, pick: oPick });
+  O.base = base; O.plan = p && p.date > base.end ? p : null;
+  oRows = O.cards.flatMap(c => c.rows.map(r => { const d = c.slot && st.draft[`${c.id}|${c.slot.arrive}`]?.[r.item]; return Object.assign(r, { card: c, own: d != null, order: c.slot ? d ?? r.qty : 0 }); }));
+}
+const oN = c => c.rows.filter(r => r.order > 0).length;
+function orderPage() {
+  if (!orderBase()) { $('omain').hidden = true; return notice('รายงานนี้ไม่มีช่วงวันที่ จึงคำนวณของที่ต้องสั่งไม่ได้', true); }
+  const el = document.activeElement; if (el?.closest?.('#oList') && el.matches('input') && $('oList').contains(el)) return orderRefresh();
+  const st = oState(), day = ORDER.now(Date.now()).d; // ทิ้งของเก่าที่ไม่ใช้แล้ว
+  st.sent = st.sent.filter(o => o.arrive > ORDER.add(day, -45)); for (const k in st.draft) if (k.split('|')[1] < day) delete st.draft[k];
+  orderCalc(); orderTop(); orderList();
+  const shops = [...new Set([...recs.values()].map(r => r.center))]; $('pickBox').hidden = shops.length < 2;
+  if (shops.length > 1) $('period').innerHTML = shops.map(c => { const r = [...recs.values()].filter(r => r.center === c).sort(byDate)[0]; return `<option value="${esc(r.id)}"${c === O.base.center ? ' selected' : ''}>${esc(c)}</option>`; }).join('');
+}
+function orderTop() {
+  const st = oState(), from = O.plan ? O.plan.date : O.base.end, yest = ORDER.add(O.at.d, -1), live = O.cards.filter(c => c.slot), due = live.filter(c => c.slot.order === O.at.d && oN(c)), n = due.reduce((t, c) => t + oN(c), 0);
+  $('oWhere').textContent = [O.base.center, `วันนี้ ${oDay(O.at.d)}`, `ใช้ยอดนับ ${short(from)}`].join(' · ');
+  const next = live.filter(c => c.slot.order > O.at.d && oN(c)).sort((a, b) => (a.slot.order + a.cut).localeCompare(b.slot.order + b.cut))[0], doneToday = st.sent.some(o => ORDER.now(o.t).d === O.at.d);
+  $('oHead').innerHTML = (n ? ['วันนี้ต้องสั่ง', `${n} รายการ`] : doneToday ? ['สั่งของวันนี้', 'ครบแล้ว'] : ['วันนี้ไม่มีของ', 'ที่ต้องสั่ง']).map(x => `<span class="nb">${x}</span>`).join(' ');
+  $('oLead').textContent = [n ? due.sort((a, b) => (a.cut || '99').localeCompare(b.cut || '99')).map(c => `${c.name}${c.cut ? ` ก่อน ${c.cut}` : ''}`).join(' · ') : next ? `รอบถัดไป ${next.name} สั่ง${oBy(next)}` : '', Math.abs(O.ratio - 1) >= .05 ? `คิดให้ ศ.–อา. ใช้${O.ratio > 1 ? 'มากกว่า' : 'น้อยกว่า'} จ.–พฤ. ${sign(nf(1).format(O.ratio > 1 ? O.ratio : 1 / O.ratio))} เท่าตามยอดขาย` : ''].filter(Boolean).join('\n');
+  $('oStale').hidden = from >= yest; $('oStale').textContent = `ยอดเหลือที่ขึ้นต้นด้วย ~ เป็นค่าประมาณ เพราะนับไว้ตั้งแต่ ${short(from)} อัปโหลดไฟล์ Closing ล่าสุด หรือพิมพ์ยอดที่นับได้ทับ`;
+  $('oDateL').hidden = !O.plan; if (O.plan && document.activeElement !== $('oDate')) { $('oDate').min = COGS.addDays(O.base.end, 1); $('oDate').value = O.plan.date; } $('oBuf').value = st.buf;
+  const cats = ORDER.CATS.map((t, i) => [i, t, O.cards.filter(c => c.cat === i)]).filter(x => x[2].length), sum = a => a.reduce((t, c) => t + oN(c), 0), html = [['', 'ทุกหมวด', O.cards], ...cats].map(([v, t, a]) => [v, t, sum(a)]);
+  const key = html.map(x => x[1]).join(); if ($('oCats').dataset.k !== key) { $('oCats').dataset.k = key; $('oCats').innerHTML = html.map(([v, t]) => `<button type="button" data-c="${v}" aria-pressed="${String(v) === oCat}">${esc(t)}<small></small></button>`).join(''); }
+  [...$('oCats').children].forEach((b, i) => { b.querySelector('small').textContent = html[i][2]; });
+}
+const oLast = r => r.rate <= 0 ? '–' : r.lasts >= 90 ? '90+ วัน' : r.until ? short(r.until) : 'หมดแล้ว';
+const oUnit = r => esc(r.unit.split('(')[0]);
+const oRate = v => qty(v >= 100 ? Math.round(v) : v >= 1 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100), oAsk = r => r.short && !r.pend; // ของขาดเพราะยังไม่รู้ว่าสั่งอะไรไว้บ้าง
+const oText = r => ({ left: (r.about ? '~' : '') + qty(near(r.left)), pend: qty(r.auto), pack: qty(r.pack), rate: r.rate > 0 ? oRate(r.rate) : '–', last: oLast(r), sum: r.order > 0 && r.pack > 1 ? `${qty(r.order / r.pack)} × ${qty(r.pack)}` : '' });
+const oTag = r => oAsk(r) ? 'สั่งไว้แล้วเท่าไร' : r.short ? 'หมดก่อนของเข้า' : r.from === 'old' ? 'ใช้ยอดจากรอบก่อน' : '';
+function orderRow(r, i) {
+  const t = oText(r), v = x => x == null ? '' : esc(qty(x)), st = oState(), own = r.typed ? st.stock[r.item].v : null, inp = (k, val, ph, label) => `<input data-k="${k}"${k === 'pend' && oAsk(r) ? ' class="need"' : ''} inputmode="decimal" autocomplete="off" value="${val}" placeholder="${esc(ph)}" aria-label="${label} ${esc(r.item)}">`;
+  return `<tr data-i="${i}"><th scope="row" class="nm">${esc(r.item)}<span class="tag"${oTag(r) ? '' : ' hidden'}>${oTag(r)}</span></th><td data-l="เหลือ">${inp('left', v(own), t.left, 'เหลือ')}</td><td data-l="สั่งไว้แล้ว">${inp('pend', r.mine ? v(r.pend) : '', t.pend, 'สั่งไว้แล้ว')}</td><td data-l="ใช้วันละ" class="rt">${t.rate}</td><td data-l="พอถึง" class="la${r.short ? ' o' : ''}">${t.last}</td><td data-l="สั่งทีละ">${inp('pack', r.packOwn ? v(r.pack) : '', t.pack, 'สั่งทีละ')}</td><td class="q" data-l="ควรสั่ง">${r.card.slot ? inp('order', r.own || r.order ? v(r.order) : '', '0', 'จำนวนที่สั่ง') : ''}<small>${oUnit(r)}<i>${t.sum}</i></small></td></tr>`;
+}
+const oShown = r => r.order > 0 || r.own || r.typed || r.short;
+function orderCard(c) {
+  const st = oState(), all = oAll.has(c.id), rows = c.rows.filter(r => all || oShown(r)), rest = c.rows.length - c.rows.filter(oShown).length, blind = c.rows.filter(r => !oShown(r) && !r.rate && !r.from).length, S = c.slot, today = S?.order === O.at.d, n = oN(c), edit = oEdit === c.id;
+  return `<section class="glass band oc${today && n ? ' due' : ''}" data-r="${c.id}" aria-label="${esc(c.name)}">
+    <div class="ocH"><div><p>${esc(ORDER.CATS[c.cat])}</p><h2>${esc(c.name)}</h2></div>${S ? `<dl><div class="by"><dt>สั่งภายใน</dt><dd>${oRel(S.order)}${c.cut ? ` <b>${c.cut}</b>` : ''}</dd></div><div><dt>ของเข้า</dt><dd><select data-slot aria-label="ของเข้า ${esc(c.name)}">${c.slots.map(s => `<option value="${s.arrive}"${s === S ? ' selected' : ''}>${oDay(s.arrive)}${s.late ? ' (เลยเวลาแล้ว)' : ''}</option>`).join('')}</select></dd></div><div><dt>คุมถึง</dt><dd>${oDay(c.cover)}</dd></div></dl>` : '<p class="none">ยังไม่ได้ตั้งวันของเข้า</p>'}</div>
+    ${c.ask ? `<p class="ask">${esc(c.ask)} <span><button type="button" class="btn" data-yes>ถูกแล้ว</button> <button type="button" class="btn" data-edit>แก้รอบส่ง</button></span></p>` : ''}
+    ${edit ? orderEdit(c) : ''}
+    ${blind && !all ? `<p class="blind">รายงานไม่มียอดใช้ของ ${blind} รายการ จึงยังคิดให้ไม่ได้ กดดูทั้งหมด แล้วใส่ยอดที่นับได้ในช่องเหลือ</p>` : ''}
+    ${rows.length ? `<table class="ot"><thead><tr><th scope="col" class="nm">Item</th><th scope="col">เหลือ</th><th scope="col">สั่งไว้แล้ว</th><th scope="col">ใช้วันละ</th><th scope="col">พอถึง</th><th scope="col">สั่งทีละ</th><th scope="col" class="q">ควรสั่ง</th></tr></thead><tbody>${rows.map(r => orderRow(r, oRows.indexOf(r))).join('')}</tbody></table>` : blind === c.rows.length ? '' : '<p class="ok">ของพอถึงรอบถัดไป ยังไม่ต้องสั่ง</p>'}
+    ${c.sent.length ? `<ul class="sent">${c.sent.map(o => `<li><span><b>สั่งแล้ว</b> เข้า ${oDay(o.arrive)} · ${Object.keys(o.items).length} รายการ</span><button type="button" class="btn quiet" data-undo="${o.t}">ยกเลิก</button></li>`).join('')}</ul>` : ''}
+    <div class="row"><button type="button" class="btn main" data-save${n ? '' : ' hidden'}></button>${rest ? `<button type="button" class="btn" data-more aria-expanded="${all}">${all ? 'ซ่อนที่ยังไม่ต้องสั่ง' : `ดูทั้งหมด ${c.rows.length} รายการ`}</button>` : ''}<span class="grow"></span>${c.ask ? '' : `<button type="button" class="btn quiet" data-edit aria-expanded="${edit}">${edit ? 'เสร็จ' : 'แก้รอบส่ง'}</button>`}</div></section>`;
+}
+const orderEdit = c => `<div class="oe"><p>เลือกว่าของเข้าวันไหน และต้องสั่งล่วงหน้ากี่วัน</p><div>${[1, 2, 3, 4, 5, 6, 0].map(d => `<label>${WDL[d]}<select data-d="${d}"><option value="">ไม่มีส่ง</option>${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}"${c.days[d] === n ? ' selected' : ''}>${n ? `ก่อน ${n} วัน` : 'วันเดียวกัน'}</option>`).join('')}</select></label>`).join('')}<label>ตัดรอบเวลา<input type="time" data-cut value="${c.cut}"></label></div><p><label class="only"><input type="checkbox" class="sw" data-hol${c.hol ? ' checked' : ''}> ไม่ส่งวันหยุดนักขัตฤกษ์</label>${oState().rounds[c.id] ? '<button type="button" class="btn quiet" data-back>คืนค่าเดิม</button>' : ''}</p></div>`;
+// รอบที่ตัดก่อนอยู่บน รอบที่ไม่มีอะไรต้องสั่งอยู่ท้าย
+function orderList() {
+  const at = c => c.slot ? c.slot.order + (c.cut || '99') : '9', list = O.cards.filter(c => oCat === '' || c.cat === +oCat).sort((a, b) => oCat === '' ? !oN(a) - !oN(b) || at(a).localeCompare(at(b)) : 0);
+  $('oList').innerHTML = list.map(orderCard).join(''); orderSave();
+}
+const orderSave = () => document.querySelectorAll('#oList .oc').forEach(s => { const c = O.cards.find(c => c.id === s.dataset.r), n = oN(c), b = s.querySelector('[data-save]'); b.hidden = !n; if (!b.dataset.busy) b.textContent = `สั่งแล้ว บันทึก ${n} รายการ`; s.classList.toggle('due', !!n && c.slot.order === O.at.d); });
+// ระหว่างพิมพ์: เปลี่ยนเฉพาะตัวเลข ไม่สร้างตารางใหม่
+function orderRefresh() {
+  orderCalc(); orderTop();
+  document.querySelectorAll('#oList tr[data-i]').forEach(tr => {
+    const r = oRows[tr.dataset.i], t = oText(r), tag = tr.querySelector('.tag'), i = k => tr.querySelector(`[data-k=${k}]`); if (!r) return;
+    tag.hidden = !oTag(r); tag.textContent = oTag(r); tr.querySelector('.rt').textContent = t.rate; const la = tr.querySelector('.la'); la.textContent = t.last; la.classList.toggle('o', r.short); tr.querySelector('.q i').textContent = t.sum;
+    for (const k of ['left', 'pend', 'pack']) i(k).placeholder = t[k]; i('pend').classList.toggle('need', oAsk(r));
+    const q = i('order'); if (q && document.activeElement !== q) q.value = r.own || r.order ? qty(r.order) : '';
+  });
+  orderSave();
+}
+$('oList').addEventListener('input', e => {
+  const k = e.target.dataset.k, r = oRows[e.target.closest('tr')?.dataset.i]; if (!k || !r) return;
+  const st = oState(), raw = e.target.value.trim(), v = COGS.num(raw), off = raw === '' || !(v >= 0), n = r.item;
+  if (k === 'left') { if (off) { delete st.stock[n]; delete st.rate[n]; } else st.stock[n] = { v, d: O.at.d }; if (st.pend[n]) st.pend[n].at = off ? O.plan && O.plan.count.some(c => c.item === n && c.count != null) ? O.plan.date : O.base.end : ORDER.add(O.at.d, -1); }
+  if (k === 'pend') { if (off) delete st.pend[n]; else st.pend[n] = { v, at: r.day, t: Date.now() }; }
+  if (k === 'pack') { if (off || !v) delete st.pack[n]; else st.pack[n] = v; }
+  if (k === 'order') { const d = `${r.card.id}|${r.card.slot.arrive}`; if (off) { delete st.draft[d]?.[n]; } else (st.draft[d] ??= {})[n] = v; }
+  else delete st.draft[`${r.card.id}|${r.card.slot?.arrive}`]?.[n]; // แก้ข้อมูลตั้งต้นแล้วคิดใหม่ ไม่ค้างจำนวนที่พิมพ์ไว้ก่อน
+  orderRefresh(); saveOrders();
+});
+$('oList').addEventListener('change', e => {
+  const el = e.target, id = el.closest('.oc')?.dataset.r, c = O.cards.find(c => c.id === id), st = oState(); if (!c) return;
+  if (el.dataset.k) { for (const r of oRows) if (r.from === 'count' && r.typed) st.rate[r.item] = r.rate; return saveOrders(); } // จำอัตราใช้ที่คิดได้จากยอดที่นับเอง
+  if ('slot' in el.dataset) oPick[id] = el.value;
+  else { // แก้รอบส่ง
+    const days = { ...c.days }; let { cut, hol } = c;
+    if (el.dataset.d) { if (el.value === '') delete days[el.dataset.d]; else days[el.dataset.d] = +el.value; } else if ('cut' in el.dataset) cut = el.value; else hol = el.checked;
+    st.rounds[id] = { days, cut, hol: !!hol }; delete oPick[id];
+  }
+  const at = [...document.querySelectorAll('#oList select,#oList input')].indexOf(el); saveOrders(); el.blur(); orderPage(); if (el.closest('.oe') || 'slot' in el.dataset) orderFocus(id, el);
+});
+const orderFocus = (id, el) => { const k = 'slot' in el.dataset ? '[data-slot]' : el.dataset.d ? `[data-d="${el.dataset.d}"]` : 'cut' in el.dataset ? '[data-cut]' : '[data-hol]'; document.querySelector(`.oc[data-r="${id}"] ${k}`)?.focus({ preventScroll: true }); };
+$('oList').addEventListener('click', e => {
+  const b = e.target.closest('button'), id = b?.closest('.oc')?.dataset.r, c = O.cards.find(c => c.id === id), st = oState(); if (!c) return; const D = b.dataset;
+  if ('more' in D) oAll.has(id) ? oAll.delete(id) : oAll.add(id);
+  else if ('edit' in D) oEdit = oEdit === id ? '' : id;
+  else if ('yes' in D) st.rounds[id] = { days: c.days, cut: c.cut, hol: !!c.hol };
+  else if ('back' in D) { delete st.rounds[id]; delete oPick[id]; }
+  else if (D.undo) return again(b, 'กดอีกครั้งเพื่อยกเลิก', () => { st.sent = st.sent.filter(o => o.round !== id || o.t !== +D.undo); saveOrders(); orderPage(); });
+  else if ('save' in D) {
+    const items = Object.fromEntries(c.rows.filter(r => r.order > 0).map(r => [r.item, r.order])), a = c.slot.arrive; if (!Object.keys(items).length) return;
+    st.sent.push({ round: id, arrive: a, t: Date.now(), items }); delete st.draft[`${id}|${a}`]; delete oPick[id]; notice(`บันทึกแล้ว ${c.name} ${Object.keys(items).length} รายการ เข้า ${oDay(a)} เว็บจะหักออกจากรอบถัดไปให้เอง`);
+  } else return;
+  saveOrders(); orderPage(); document.querySelector(`.oc[data-r="${id}"]`)?.scrollIntoView({ block: 'nearest' });
+});
+$('oList').addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.dataset.k) return; e.preventDefault(); const n = e.target.closest('tr').nextElementSibling?.querySelector(`[data-k=${e.target.dataset.k}]`); n ? n.focus() : e.target.blur(); });
+$('oSet').addEventListener('submit', e => e.preventDefault());
+$('oSet').addEventListener('change', e => {
+  if (e.target.id === 'oBuf') { oState().buf = +e.target.value; saveOrders(); }
+  else if (e.target.id === 'oDate') { const p = O.plan, v = e.target.value; if (!p || !v || v <= O.base.end) return orderTop(); p.date = v; for (const k of ['sale', 'waste']) if (p.auto?.[k]) { p[k] = null; p.auto[k] = 0; } savePlans(); ver++; }
+  orderPage();
+});
+$('oCats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; oCat = b.dataset.c; const s = $('oCats'); s.scrollTo({ left: b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); pick(b, () => O && orderList()); });
+setInterval(() => { if (location.hash === '#order' && !document.hidden && O && !$('omain').hidden) { const a = ORDER.now(Date.now()); if (a.d !== O.at.d || O.cards.some(c => c.cut && O.at.t < c.cut && a.t >= c.cut)) orderPage(); } }, 20e3); // เลยเวลาตัดรอบแล้วเลื่อนไปรอบถัดไปเอง
 
 /* ---------- แท็บไฟล์ร้าน ---------- */
 // base = หมวดที่จัดไว้ อยู่ในโค้ดแบบเข้ารหัสด้วยชื่อสาขา (branch.js) · live = รายชื่อล่าสุดจากโฟลเดอร์ · shelf = สองอย่างรวมกัน (files.js)
