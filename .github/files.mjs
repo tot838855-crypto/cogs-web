@@ -25,8 +25,9 @@ async function main() {
 }
 try { await main(); } catch (e) {
   console.log(`::warning::${e.message}`);
-  // ให้ GitHub ส่งอีเมลเตือนวันละครั้งพอ ไม่ใช่ทุกครึ่งชั่วโมง
-  const t = new Date(); if (process.env.GITHUB_EVENT_NAME !== 'schedule' || (t.getUTCHours() === 2 && t.getUTCMinutes() < 37)) process.exitCode = 1;
+  // ล้มแบบแจ้งเตือน (GitHub ส่งอีเมล) วันละครั้งพอ ถ้าเพิ่งแจ้งไปในรอบ 20 ชั่วโมงให้ผ่านไปก่อน
+  const last = await api('actions/workflows/files.yml/runs?status=failure&per_page=1').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (!(Date.now() - Date.parse(last?.workflow_runs?.[0]?.created_at) < 20 * 36e5)) process.exitCode = 1;
 }
 // GitHub ปิดงานตามเวลาของ repo ที่ไม่มีความเคลื่อนไหว 60 วัน สั่งเปิดซ้ำไว้เพื่อไม่ให้ถูกปิด
 await api('actions/workflows/files.yml/enable', { method: 'PUT' }).catch(() => {});

@@ -646,6 +646,10 @@ function mixPage(m) {
       `<tr><th scope="row">${esc(x.name)}<i style="width:${Math.max(0, x.qty) / top * 100}%"></i></th><td>${b0(x.qty)}</td><td>${whole(share(x.qty, t))}</td></tr>`).join('') || '<tr><td colspan="3">ไม่พบในไฟล์นี้</td></tr>'}</tbody>`;
   };
   table($('mFlav'), 'Top by Flavour', m.flavours, m.flavourTotal); table($('mProt'), 'Top by Protein', m.proteins, m.proteinTotal);
+  // ขายเฉลี่ยต่อวัน เรียงตามใบเตรียมของเสมอ รอบที่บันทึกไว้ก่อนมีตารางนี้ยังไม่มีข้อมูล ต้องอ่านไฟล์ใหม่
+  const days = m.start && m.end ? Math.round((Date.parse(m.end) - Date.parse(m.start)) / 864e5) + 1 : 0, each = v => v == null || !days ? '–' : new Intl.NumberFormat('en-US', { maximumFractionDigits: v / days < 10 ? 1 : 0 }).format(v / days), most = Math.max(1, ...(m.sides || []).map(x => x.qty ?? 0));
+  $('mDay').innerHTML = `<thead><tr><th scope="col">ขายเฉลี่ยต่อวัน</th><th scope="col">${days ? `${days} วัน` : 'รวม'}</th><th scope="col">วันละ</th></tr></thead><tbody>${m.sides ? m.sides.map(x =>
+    `<tr><th scope="row">${esc(x.name)}<i style="width:${Math.max(0, x.qty ?? 0) / most * 100}%"></i></th><td>${x.qty == null ? '–' : b0(x.qty)}</td><td>${each(x.qty)}</td></tr>`).join('') : '<tr><td colspan="3">อัปโหลดรายงานรอบนี้อีกครั้ง เพื่อดูยอดต่อวัน</td></tr>'}</tbody>`;
   const other = m.flavourTotal - m.flavours.reduce((t, x) => t + x.qty, 0);
   $('mFlavN').textContent = other >= 1 && m.flavours.length ? `ยอดรวมมีตัวเลือกอื่นที่ไม่ใช่รสชาติอยู่ ${b0(other)} ครั้ง` : '';
   $('mProtN').textContent = m.missing.length ? `ไม่พบ ${m.missing.join(', ')} ในไฟล์นี้` : '';
@@ -679,7 +683,7 @@ function shelfPage() {
   if (wait) { $('fList').innerHTML = '<p class="none">กำลังเปิดไฟล์…</p>'; return; }
   if (!shelf) return; loadLive();
   const key = JSON.stringify(shelf); if (fShown === key) return;
-  fShown = key; $('fSay').textContent = live ? 'ขึ้นเป็นการ์ดเองภายในราว 1 ชั่วโมง ถ้ารีบ ดูในโฟลเดอร์รวมได้ทันที' : 'ไฟล์ใหม่ขึ้นในโฟลเดอร์รวมทันที'; const n = shelf.cats.reduce((t, [, a]) => t + a.length, 0); if (!shelf.cats.some(([c]) => c === fCat)) fCat = '';
+  fShown = key; $('fSay').textContent = live ? 'ขึ้นเป็นการ์ดเองภายในไม่กี่ชั่วโมง ถ้ารีบ ดูในโฟลเดอร์รวมได้ทันที' : 'ไฟล์ใหม่ขึ้นในโฟลเดอร์รวมทันที'; const n = shelf.cats.reduce((t, [, a]) => t + a.length, 0); if (!shelf.cats.some(([c]) => c === fCat)) fCat = '';
   $('fCats').innerHTML = [['', 'ทั้งหมด', n], ...shelf.cats.map(([c, a]) => [c, c, a.length])].map(([v, t, k]) => `<button type="button" data-c="${esc(v)}" aria-pressed="${v === fCat}">${esc(t)}<small>${k}</small></button>`).join('');
   $('fAdd').href = `${DRIVE}drive/folders/${encodeURIComponent(shelf.dir)}`; shelfList();
 }

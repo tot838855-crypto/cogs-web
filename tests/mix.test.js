@@ -44,3 +44,9 @@ test('ตัวเลขที่เป็นข้อความมีจุ�
   assert.equal(COGS.parseMix([['Item Group Name', 'Item', 'Closing Price'], ['Sauce', '3 Smoky Boneless', 5]], 'a'), null);
   assert.equal(COGS.parseMix([['Name', 'Amount'], ['Boneless', 5]], 'a'), null);
 });
+test('ของที่ขายต่อวัน แยกไซซ์จากชื่อ ไม่ปนกับของชื่อคล้ายกัน', () => {
+  const day = (...a) => COGS.parseMix(file([...FOOD, ...a.map(([n, q]) => [n, q, 0, 0])]), 'a').sides.map(s => [s.name, s.qty]);
+  assert.deepEqual(day(['Dips', 99], ['Ranch', 25], ['Ranch Lg', 3], ['Chz Sauce Reg', 11], ['Blue Cheese', 1], ['Coleslaw', 4], ['Voodoo Fries', 8]), [['Ranch R', 25], ['Ranch L', 3], ['Coleslaw', 4], ['Cheese', 11]]);
+  assert.deepEqual(day(['Coleslaw', 4], ['RANCH REG', 2]), [['Ranch R', 2], ['Ranch L', null], ['Coleslaw', 4], ['Cheese', null]]);
+  assert.deepEqual(day(['Cheese Sauce Lg', 5], ['Cole Slaw (L)', 6], ['Ranch (R)', 1], ['Ranch L', 2], ['Nacho Cheese', 7]), [['Ranch R', 1], ['Ranch L', 2], ['Coleslaw', null], ['Coleslaw L', 6], ['Cheese', 7], ['Cheese L', 5]]);
+});

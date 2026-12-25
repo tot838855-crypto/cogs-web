@@ -293,6 +293,9 @@ const COGS = (() => {
   /* ---------- Top by Flavour / Top by Protein จากรายงานขาย ---------- */
   // หาทุกค่าจากชื่อหัวตาราง (Name, Quantity Sold) และชื่อรายการ ไม่อ้างเลขแถวหรือคอลัมน์ ไฟล์ขยับตำแหน่งได้
   const PROTEINS = [['Boneless', /^boneless$/i], ['Classics', /^classics?$/i], ['Tenders', /^tenders?$/i]];
+  // ของที่ต้องเตรียมรายวัน [ชื่อที่แสดง, ชื่อในรายงาน, แสดงเฉพาะเมื่อมีในไฟล์] ชื่อไม่บอกขนาดนับเป็นไซซ์ปกติ
+  const REG = '(?:\\s*\\(?(?:r|reg|regular)\\)?\\.?)?$', LG = '\\s*\\(?(?:l|lg|lrg|large)\\)?\\.?$', CHEESE = '^(?:nacho\\s+)?(?:chz|cheese)(?:\\s+(?:sauce|dip))?';
+  const SIDES = [['Ranch R', '^ranch' + REG], ['Ranch L', '^ranch' + LG], ['Coleslaw', '^cole\\s*slaw' + REG], ['Coleslaw L', '^cole\\s*slaw' + LG, true], ['Cheese', CHEESE + REG], ['Cheese L', CHEESE + LG, true]].map(([n, re, rare]) => [n, new RegExp(re, 'i'), rare]);
   const FLAVOUR = /^\d+\s+(.+?)\s+(?:boneless|tenders?|wings?|classics?)$/i; // "3 Garlic Parmesan Boneless" → Garlic Parmesan
   function parseMix(rows, source = '') {
     const parts = []; let part = null, center = '', when = null;
@@ -318,6 +321,7 @@ const COGS = (() => {
     const inFlav = sum(flavours, f => f.qty);
     return { id: 'mix_' + hash(center) + '_' + (when ? when.join('_') : 'x' + hash(source)), center, start: when?.[0] ?? null, end: when?.[1] ?? null, source,
       flavours, proteins: proteins.map(p => ({ ...p, qty: p.qty ?? 0 })), missing: proteins.filter(p => p.qty == null).map(p => p.name),
+      sides: SIDES.map(([name, re, rare]) => ({ name, qty: last(re), rare })).filter(s => s.qty != null || !s.rare).map(({ name, qty }) => ({ name, qty })),
       flavourTotal: Math.max(last(/^modifiers?$/i) ?? 0, inFlav), proteinTotal: sum(found, p => p.qty) };
   }
 

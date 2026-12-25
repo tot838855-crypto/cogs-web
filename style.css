@@ -225,7 +225,7 @@ table select{padding:4px 12px}
 :is(#list,#plist) td.g{color:var(--soft)}
 /* ---------- แท็บ Top ขายดี ---------- */
 @media(max-width:400px){#tabs a{font-size:15px;padding-inline:4px}}@media(max-width:350px){#tabs a{font-size:13.5px;padding-inline:2px}}
-#mmain h1{margin-bottom:22px}.mixes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 32px;align-items:start}.mixes p{margin:12px 2px 0;font-size:15px;color:var(--soft)}.mixes p:empty{display:none}
+#mmain h1{margin-bottom:22px}.mixes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 32px;align-items:start}.mixes p{margin:12px 2px 0;font-size:15px;color:var(--soft)}.mixes p:empty{display:none}.mix.day{margin-top:22px}.mix.day tbody td:last-child{color:#ffd566;font-weight:600;font-size:1.12em}.mix.day td[colspan]{text-align:left;white-space:normal;color:var(--soft)!important;font-size:inherit!important;font-weight:500!important}
 .mix{width:100%;border-collapse:separate;border-spacing:0;font-size:18px;border-radius:22px;overflow:hidden;box-shadow:0 0 0 1px #ffffff33,0 14px 30px -22px #000;text-shadow:none}
 .mix :is(th,td){padding:12px 16px;text-align:right;border:solid #ffffff29;border-width:0 0 1px 1px;background:#04140e9e;font-weight:500;white-space:nowrap}.mix tr>:first-child{border-left:0;text-align:left;width:100%;white-space:normal}.mix tbody tr:last-child>*{border-bottom:0}
 .mix thead th{background:var(--th);color:#fff;font-weight:600;font-size:19px;border-color:#ffffff2e}.mix tbody th{font-weight:600;font-size:inherit;color:#fff}#mSort{flex:none}#mSort button{padding-inline:16px}.mix tbody i{display:block;height:5px;margin-top:6px;border-radius:3px;background:linear-gradient(90deg,#ffac24,#ffcf6b)}
@@ -357,3 +357,5 @@ table#plist th{padding:12px 10px;vertical-align:middle;line-height:1.25}table#pl
 .file:focus-visible{outline:3px solid #ffd566;outline-offset:3px}
 @media(hover:hover) and (pointer:fine){.file:hover{background:var(--lit);box-shadow:var(--glow)}}
 @media(prefers-reduced-motion:no-preference){.file{transition:translate .24s cubic-bezier(.3,1.5,.5,1),box-shadow .18s,background-color .18s,scale .1s}.file:active{scale:.975}#view[open]{animation:adj .2s ease-out}@media(hover:hover) and (pointer:fine){.file:hover{translate:0 -6px}}}
+/* จอกลาง: แท็บสี่อันกับตัวเลือกรอบอยู่แถวเดียวกัน ซ่อนชื่อเว็บและย่อระยะ ปุ่มจะได้ไม่เบียด */
+@media(min-width:921px) and (max-width:1160px){.bar:has(.pick:not([hidden])) strong{display:none}.bar .tabs a{padding-inline:13px}.bar .btn{flex:none}}

@@ -1,7 +1,8 @@
 name: files list
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    # GitHub ข้ามรอบบ่อยเมื่อเครื่องไม่ว่าง ตั้งถี่ไว้เพื่อให้ได้รอบจริงบ่อยขึ้น
+    - cron: '3-59/10 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
