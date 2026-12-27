@@ -241,53 +241,55 @@ const COGS = (() => {
   }
 
   const DAY = 864e5, addDays = (d, n) => new Date(Date.parse(d) + n * DAY).toISOString().slice(0, 10);
-  /* base = รอบจากรายงาน, plan = {date, sale, waste, count:[...], recv:{ชื่อ Item: จำนวน}}
-     ใช้จริง = ยอดยกมา + Receive − Closing ที่นับได้
-     Theoretical ยังไม่ออก จึงประเมินจากสัดส่วนต่อยอดขายของรอบฐาน (ถ้าไม่มียอดขายใช้จำนวนวันแทน) */
-  function forecast(base, plan, cfg = {}) {
-    const baseDays = base.start && base.end ? Math.round((Date.parse(base.end) - Date.parse(base.start)) / DAY) + 1 : 0;
-    const days = base.end && plan.date ? Math.round((Date.parse(plan.date) - Date.parse(base.end)) / DAY) : 0;
-    if (!(days > 0)) return { error: 'date' };
-    const s0 = base.sale > 0 ? base.sale : 0, s1 = plan.sale > 0 ? plan.sale : 0, bySale = s0 > 0 && s1 > 0;
-    const k = bySale ? s1 / s0 : days / baseDays, recvOf = plan.recv || {};
+  // จับคู่ Item ในรายงานกับไฟล์ Closing: กลุ่มกับชื่อตรงกันก่อน ไม่เจอจึงใช้ชื่ออย่างเดียว
+  function matcher(count) {
     const key = (g, n) => g.toLowerCase() + '|' + n, byKey = new Map(), byName = new Map();
-    for (const c of plan.count) { byKey.set(key(c.group, c.item), c); byName.set(c.item, c); }
-    const used = new Set(), rows = [];
-    const add = (i, c) => {
-      const isNew = !i, typed = recvOf[(i || c).item], counted = c?.count != null;
-      const open = i ? i.close : 0, price = c && c.count > 0 && c.value > 0 ? c.value / c.count : i ? i.price : 0;
-      const theo = i ? i.theo * k : 0, avg = i ? Math.max(0, i.actual) * k : 0;
-      // Item ที่ไม่มีในรายงาน: ถือว่าของที่นับได้คือของที่เพิ่งรับเข้า จนกว่าจะแก้
-      const recv = typed ?? (isNew && counted ? c.count : 0);
-      const actual = counted ? open + recv - c.count : avg, close = counted ? c.count : open + recv - actual;
-      const flag = isNew ? 'new' : !counted ? (avg > 0 ? 'uncounted' : '')
-        : actual < -1e-6 ? 'recv'
-        : typed == null && avg >= 1 && avg * price >= 200 && actual < avg * .3 ? 'low'
-        : actual > avg * 3 && (actual - avg) * price >= 500 ? 'high' : '';
-      rows.push({ group: i ? i.group : c.group, item: (i || c).item, unit: i ? i.unit : c.unit, price, open, recv, close, actual, theo, avg, flag, typed: typed != null, counted,
-        guess: flag === 'recv' || flag === 'low' ? Math.max(0, close - open + avg) : null, base: i });
+    for (const c of count) { byKey.set(key(c.group, c.item), c); byName.set(c.item, c); }
+    return i => { const c = byKey.get(key(i.group, i.item)) || byName.get(i.item); return c && c.count != null ? c : null; };
+  }
+  const have = i => i.open + i.recv + i.trans + i.prod;
+  // รายงานที่ใส่ยอดนับของสิ้นวันแล้ว: ใช้ = ยกมา + Receive + โอน − ที่นับได้ ตัวที่ไม่ได้นับใช้ Actual ของรายงาน
+  function counted(rec, count) {
+    const of = matcher(count);
+    return { ...rec, items: rec.items.map(i => { const c = of(i), actual = c ? have(i) - c.count : i.actual; return c ? { ...i, actual, close: c.count, vari: actual - i.theo } : i; }) };
+  }
+  /* COG จาก 2 ไฟล์ ไม่ใช้ Theoretical และ Variance
+     rec = All Items ตั้งแต่วันแรกถึงวันนี้ (มี Receive ทุกวันแล้ว), count = ไฟล์ Closing ที่นับสิ้นวันนี้
+     1–วันนี้ = ยกมา + Receive + โอน − ที่นับได้
+     วันนี้วันเดียว = 1–วันนี้ − Actual ในรายงาน เพราะ Actual ยังเป็นยอดถึงเมื่อวานจนกว่าระบบจะลงยอดนับของวันนี้
+     ถ้าลงไปแล้ว Actual จะรวมวันนี้ด้วย ต้องหักด้วย Actual ก่อนลงที่จำไว้ (sys) หรือรายงานวันก่อน (prev) แทน
+     money = {day: {sale, waste}, total: {sale, waste}} */
+  function today(rec, count, { prev = null, sys = null, money = {} } = {}, cfg = {}) {
+    const of = matcher(count), T = counted(rec, count), days = Math.round((Date.parse(rec.end) - Date.parse(rec.start)) / DAY) + 1, eps = 1e-6;
+    const names = new Set(rec.items.map(i => i.item)), extra = count.filter(c => c.count > 0 && !names.has(c.item));
+    // ดูจากตัวที่ใช้เงินมากสุด 20 ตัว: เท่ากับที่นับเกินครึ่ง = รายงานลงยอดนับของวันนี้แล้ว
+    const big = rec.items.filter(i => of(i) && have(i) - of(i).count > eps).sort((a, b) => (have(b) - of(b).count) * b.price - (have(a) - of(a).count) * a.price).slice(0, 20);
+    const posted = big.length > 0 && big.filter(i => Math.abs(i.close - of(i).count) < 1e-3).length > big.length * .6;
+    let from = rec.end, was = null; // was = ใช้ไปเท่าไรก่อนวันนี้
+    const old = prev && new Map(prev.items.map(i => [i.item, i.actual])), late = old && big.filter(i => (old.get(i.item) ?? 0) > i.actual + 1e-3).length > big.length * .6; // ระบบยังไม่ลงแม้แต่ยอดของรอบก่อน
+    if (days === 1) was = () => 0;
+    else if (!posted && !late) was = i => i.actual;
+    else if (posted && sys) was = i => sys[i.item] ?? 0;
+    else if (old) { from = addDays(prev.end, 1); was = i => old.get(i.item) ?? 0; }
+    const span = Math.round((Date.parse(rec.end) - Date.parse(from)) / DAY) + 1, rest = days - span;
+    const rows = T.items.map((i, n) => {
+      const ok = !!of(i), use = i.actual, day = was ? use - was(rec.items[n]) : null;
+      const avg = Math.max(0, was && rest > 0 ? (use - day) / rest : use / days), d = day == null ? null : day / span, off = d == null ? 0 : (d - avg) * i.price;
+      return { group: i.group, item: i.item, unit: i.unit, price: i.price, open: i.open, recv: i.recv, close: i.close, counted: ok, use, day, before: day == null ? null : i.close + day, avg,
+        flag: use < -eps ? 'neg' : !ok && avg > 0 ? 'miss' : '',
+        dayFlag: day == null ? '' : !ok ? (avg > 0 ? 'miss' : '') : day * i.price <= -100 ? 'neg' : rest > 0 && d > avg * 3 && off >= 500 ? 'high' : rest > 0 && d < avg * .3 && off <= -700 ? 'low' : '' };
+    });
+    const make = (f, start, m = {}) => {
+      const a = analyze({ center: rec.center, start, end: rec.end, sale: m.sale ?? null, waste: m.waste ?? 0,
+        items: rows.map(r => ({ group: r.group, item: r.item, unit: r.unit, price: r.price, open: r.open, recv: r.recv, trans: 0, prod: 0, actual: f(r), theo: 0, usage: 0, close: r.close, vari: f(r) })) }, cfg);
+      a.lines = a.lines.filter(l => l.key !== 'variance'); delete a.line.variance;
+      if (m.waste == null) Object.assign(a.line.waste, { baht: null, pct: null, over: null, gapBaht: null, ratio: null }); // ยังไม่รู้ Waste ไม่แสดงเป็นศูนย์
+      return a;
     };
-    for (const i of base.items) {
-      const c = byKey.get(key(i.group, i.item)) || byName.get(i.item);
-      if (c) used.add(c);
-      add(i, c);
-    }
-    const matched = used.size;
-    for (const c of plan.count) if (!used.has(c) && c.count != null) add(null, c);
-
-    const start = addDays(base.end, 1), baseWaste = base.waste ?? sum(base.items, i => i.usage * i.price);
-    const waste = plan.waste ?? baseWaste * k;
-    const dayRec = { center: base.center, start, end: plan.date, sale: s1 || null, waste,
-      items: rows.map(r => ({ group: r.group, item: r.item, unit: r.unit, price: r.price, open: r.open, recv: r.recv, trans: 0, prod: 0, actual: r.actual, theo: r.theo, usage: 0, close: r.close, vari: r.actual - r.theo })) };
-    const sumRec = { center: base.center, start: base.start, end: plan.date, sale: bySale ? s0 + s1 : null, waste: baseWaste + waste,
-      items: rows.map(r => { const b = r.base || { open: 0, recv: 0, trans: 0, prod: 0, actual: 0, theo: 0, usage: 0, vari: 0 };
-        return { group: r.group, item: r.item, unit: r.unit, price: r.price, open: b.open, recv: b.recv + r.recv, trans: b.trans, prod: b.prod, actual: b.actual + r.actual, theo: b.theo + r.theo, usage: b.usage, close: r.close, vari: b.vari + r.actual - r.theo }; }) };
-    const day = analyze(dayRec, cfg), total = analyze(sumRec, cfg);
-    rows.forEach((r, n) => { r.bucket = day.items[n].bucket; r.useB = day.items[n].useB; r.varB = day.items[n].varB; r.noRecipe = r.base ? r.base.theo === 0 && r.base.actual !== 0 : true; });
-    // ถ้ายังไม่ใส่ Receive ต้นทุนจะต่ำกว่าจริง: ส่วนที่ขาดประเมินจากอัตราการใช้ของรอบฐาน
-    const missing = rows.filter(r => r.flag === 'recv');
-    return { rows, day, total, now: analyze(base, cfg), start, days, bySale, matched, wasteGuess: plan.waste == null,
-      missing, missingB: sum(missing.filter(r => r.bucket !== 'none'), r => (r.avg - r.actual) * r.price), dayRec, sumRec };
+    const total = make(r => r.use, rec.start, money.total), day = was ? make(r => r.day, from, money.day) : null;
+    rows.forEach((r, n) => { r.bucket = total.items[n].bucket; r.useB = total.items[n].useB; r.dayB = day ? day.items[n].useB : null; });
+    return { rows, total, day, from, span, days, posted, extra, matched: rows.filter(r => r.counted).length,
+      sys: !posted && !late && days > 1 ? Object.fromEntries(rec.items.filter(i => i.actual).map(i => [i.item, i.actual])) : null };
   }
 
   /* ---------- Top by Flavour / Top by Protein จากรายงานขาย ---------- */
@@ -342,6 +344,6 @@ const COGS = (() => {
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, forecast, addDays, analyze, rule, itemKey, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, counted, today, addDays, analyze, rule, itemKey, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;

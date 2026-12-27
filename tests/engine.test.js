@@ -13,6 +13,7 @@ const base = () => [
 ];
 const run = (rows, cfg) => { const p = COGS.parseBook([{ name: 's', rows }], 'f'); return COGS.analyze({ ...p.records[0], sale: 10000 }, cfg); };
 const baht = a => Object.fromEntries(a.lines.map(l => [l.key, l.baht]));
+const near = (a, b, d = 0.005) => assert.ok(Math.abs(a - b) <= d, `${a} ≠ ${b}`);
 const before = (rows, group, r) => { rows.splice(rows.findIndex(x => x[0] === group), 0, r); return rows; };
 
 test('แยก Food, Paper, Variance ถูกกลุ่ม', () => {
@@ -66,9 +67,6 @@ const COUNT = () => [CH, ['', 'Unassigned', '', '', '', '', '', '', '', ''],
 const it = (group, item, price, actual, theo, close) => ({ group, item, unit: 'KG', price, open: 0, recv: actual + close, trans: 0, prod: 0, actual, theo, usage: 0, close, vari: actual - theo });
 const BASE = () => ({ center: 'สาขาทดสอบ', start: '2026-01-01', end: '2026-01-07', sale: 70000, waste: 700,
   items: [it('Protein', 'ไก่', 100, 70, 63, 20), it('Packaging material', 'กล่อง', 2, 700, 0, 300), it('Produce', 'ผัก', 10, 140, 140, 5), it('Supplies Used', 'กระดาษ', 3, 0, 0, 9)] });
-const plan = (count, recv = {}, more = {}) => COGS.forecast(BASE(), { date: '2026-01-08', sale: 10000, waste: null, count: COGS.parseCount(count), recv, ...more });
-const R = (f, n) => f.rows.find(r => r.item === n);
-
 test('ไฟล์นับ: Item ที่นับหลายหน่วยใช้ยอดรวมบรรทัดสุดท้าย', () => {
   const c = COGS.parseCount(COUNT());
   assert.deepEqual(c.map(x => [x.group, x.item, x.unit, x.count, x.value]), [['Protein', 'ไก่', 'KG', 12, 1200], ['Packaging material', 'กล่อง', 'EA', 250, 500], ['Produce', 'ผัก', 'KG', 10, 100]]);
@@ -76,35 +74,51 @@ test('ไฟล์นับ: Item ที่นับหลายหน่วย�
   assert.equal(COGS.parseCount(twice).find(x => x.item === 'ไก่').count, 15);
 });
 
-test('COG ล่วงหน้า: นับได้มากกว่ายอดยกมาต้องเตือนให้ใส่ Receive', () => {
-  const f = plan(COUNT());
-  assert.deepEqual(f.missing.map(r => r.item), ['ผัก']);
-  assert.equal(R(f, 'ผัก').actual, -5); assert.equal(R(f, 'ผัก').guess, 25); assert.equal(f.missingB, 250);
+// รายงาน 1–8 ที่ยังไม่ลงยอดนับของวันที่ 8: ผักเข้าเพิ่ม 25 ในวันที่ 8
+const NOW = () => { const b = BASE(); b.end = '2026-01-08'; const v = b.items[2]; v.recv += 25; v.close += 25; return b; };
+const cnt = () => COGS.parseCount(COUNT()), R = (f, n) => f.rows.find(r => r.item === n);
+const checkDay = f => { assert.equal(R(f, 'ไก่').day, 8); assert.equal(R(f, 'กล่อง').day, 50); assert.equal(R(f, 'ผัก').day, 20); near(f.day.line.food.baht, 1000); near(f.day.line.paper.baht, 100); };
+
+test('COG ล่วงหน้า: วันนี้วันเดียวกับ 1–วันนี้ จากสองไฟล์', () => {
+  const f = COGS.today(NOW(), cnt(), { money: { day: { sale: 10000, waste: 100 }, total: { sale: 80000, waste: 800 } } });
+  assert.equal(f.posted, false); assert.equal(f.from, '2026-01-08'); assert.equal(f.span, 1); checkDay(f);
+  near(f.day.line.total.pct, 11); near(f.day.line.waste.pct, 1);
+  assert.equal(R(f, 'ไก่').use, 78); near(f.total.line.total.baht, 10900); near(f.total.line.total.pct, 13.625); near(f.total.line.waste.pct, 1);
+  assert.equal(f.total.line.variance, undefined); assert.ok(f.day.lines.every(l => l.key !== 'variance'));
 });
 
-test('COG ล่วงหน้า: ใส่ Receive แล้วยอดวันใหม่และยอดสะสมถูก', () => {
-  const f = plan(COUNT(), { ผัก: 25 });
-  assert.equal(f.missing.length, 0);
-  assert.equal(R(f, 'ไก่').actual, 8); assert.ok(Math.abs(R(f, 'ไก่').theo - 9) < 1e-9);
-  assert.ok(Math.abs(f.day.line.food.baht - 1000) < 1e-9); assert.ok(Math.abs(f.day.line.paper.baht - 100) < 1e-9);
-  assert.ok(Math.abs(f.day.line.total.pct - 11) < 1e-9); assert.ok(Math.abs(f.day.line.waste.baht - 100) < 1e-9);
-  assert.ok(Math.abs(f.day.line.variance.baht) < 1e-9);
-  assert.ok(Math.abs(f.total.line.total.baht - 10900) < 1e-9); assert.ok(Math.abs(f.total.line.total.pct - 13.625) < 1e-9);
+test('COG ล่วงหน้า: Theoretical ไม่มีผลกับตัวเลข', () => {
+  const r = NOW(); for (const i of r.items) i.theo = 0; const m = { money: { day: { sale: 10000 }, total: { sale: 80000 } } };
+  assert.deepEqual(COGS.today(r, cnt(), m).total.lines, COGS.today(NOW(), cnt(), m).total.lines);
 });
 
-test('COG ล่วงหน้า: ไม่มียอดขายใช้จำนวนวัน และวันที่ต้องอยู่หลังรอบฐาน', () => {
-  const f = plan(COUNT(), {}, { sale: null, date: '2026-01-09' });
-  assert.equal(f.bySale, false); assert.equal(f.days, 2); assert.ok(Math.abs(R(f, 'ไก่').theo - 18) < 1e-9); assert.equal(f.day.line.total.pct, null);
-  assert.equal(plan(COUNT(), {}, { date: '2026-01-07' }).error, 'date');
+test('COG ล่วงหน้า: รายงานลงยอดนับของวันนี้แล้ว แยกวันเดียวด้วยยอดที่จำไว้หรือรายงานวันก่อน', () => {
+  const a = COGS.today(NOW(), cnt()), done = COGS.counted(NOW(), cnt()), f = COGS.today(done, cnt());
+  assert.equal(f.posted, true); assert.equal(f.day, null); near(f.total.line.total.baht, 10900);
+  checkDay(COGS.today(done, cnt(), { sys: a.sys })); checkDay(COGS.today(done, cnt(), { prev: BASE() }));
+  const gap = BASE(); gap.end = '2026-01-06'; const g = COGS.today(done, cnt(), { prev: gap }); assert.equal(g.span, 2); assert.equal(g.from, '2026-01-07');
 });
 
-test('COG ล่วงหน้า: Item ใหม่ในกลุ่มใหม่ และ Item ที่ไม่ได้นับ', () => {
-  const f = plan([...COUNT().filter(r => r[4] !== 'กล่อง'), cGroup('Bakery'), cRow('ขนมปัง', 'EA', 30, 30, 150)], { ผัก: 25, ขนมปัง: 40 });
-  assert.equal(f.rows.length, 5);
-  const n = R(f, 'ขนมปัง'); assert.deepEqual([n.group, n.price, n.actual, n.useB, n.flag], ['Bakery', 5, 10, 50, 'new']);
-  assert.ok(Math.abs(f.day.line.food.baht - 1050) < 1e-9);
-  assert.equal(R(f, 'กล่อง').flag, 'uncounted'); assert.ok(Math.abs(R(f, 'กล่อง').actual - 100) < 1e-9); // ใช้ค่าเฉลี่ย
-  assert.equal(R(f, 'กระดาษ').flag, ''); assert.equal(R(f, 'กระดาษ').actual, 0);
+test('COG ล่วงหน้า: วันที่ 1 วันเดียวกับสะสมคือยอดเดียวกัน', () => {
+  const r = COGS.counted(NOW(), cnt()); r.start = r.end; const f = COGS.today(r, cnt());
+  near(f.day.line.total.baht, f.total.line.total.baht);
+});
+
+test('COG ล่วงหน้า: ระบบยังไม่ลงแม้แต่ยอดนับของเมื่อวาน ใช้รายงานเมื่อวานที่นับแล้วหัก', () => {
+  const yest = BASE(), r = NOW(); for (const i of r.items) { i.close += i.actual * .1; i.actual *= .9; i.vari = i.actual - i.theo; }
+  checkDay(COGS.today(r, cnt(), { prev: yest }));
+});
+
+test('COG ล่วงหน้า: นับได้มากกว่าของที่มี และ Item ที่ไม่อยู่ในไฟล์นับ ต้องขึ้นให้ตรวจ', () => {
+  const r = BASE(); r.end = '2026-01-08'; const c = cnt(); c.find(x => x.item === 'ผัก').count = 30;
+  const f = COGS.today(r, c); assert.equal(R(f, 'ผัก').day, -25); assert.equal(R(f, 'ผัก').dayFlag, 'neg');
+  const g = COGS.today(NOW(), cnt().filter(x => x.item !== 'กล่อง')); assert.equal(R(g, 'กล่อง').dayFlag, 'miss'); assert.equal(R(g, 'กล่อง').use, 700);
+  assert.deepEqual(COGS.today(NOW(), [...cnt(), { group: 'x', item: 'ของร้านอื่น', unit: 'EA', count: 3, value: 3 }]).extra.map(x => x.item), ['ของร้านอื่น']);
+});
+
+test('COG ล่วงหน้า: ยังไม่รู้ Waste ไม่แสดงเป็นศูนย์', () => {
+  const f = COGS.today(NOW(), cnt(), { money: { day: { sale: 10000 }, total: {} } });
+  assert.equal(f.day.line.waste.baht, null); assert.equal(f.day.line.waste.pct, null); assert.equal(f.total.line.total.pct, null);
 });
 
 test('รายงานปกติไม่ถูกอ่านเป็นไฟล์นับ และไฟล์นับไม่ถูกอ่านเป็นรายงาน', () => {
@@ -117,4 +131,9 @@ test('ปรับราย Item: ค่าราย Item ชนะค่าข�
   const a = run(base(), { items: { สติกเกอร์: { bucket: 'food' } } });
   assert.deepEqual(baht(a), { food: 1430, paper: 200, total: 1630, waste: 0, variance: 280 });
   assert.equal(a.items.filter(i => i.set).length, 1); assert.equal(a.groups.reduce((t, g) => t + g.useB, 0), 1630);
+});
+
+test('ปรับราย Item มีผลกับ COG ล่วงหน้า', () => {
+  const cfg = { items: { [COGS.itemKey('ไก่')]: { bucket: 'none' } } }, A = COGS.today(NOW(), cnt()), B = COGS.today(NOW(), cnt(), {}, cfg);
+  near(B.total.line.total.baht, A.total.line.total.baht - 7800); near(B.day.line.total.baht, A.day.line.total.baht - 800);
 });
