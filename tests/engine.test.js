@@ -137,35 +137,3 @@ test('ปรับราย Item มีผลกับ COG ล่วงหน้
   const cfg = { items: { [COGS.itemKey('ไก่')]: { bucket: 'none' } } }, A = COGS.today(NOW(), cnt()), B = COGS.today(NOW(), cnt(), {}, cfg);
   near(B.total.line.total.baht, A.total.line.total.baht - 7800); near(B.day.line.total.baht, A.day.line.total.baht - 800);
 });
-
-// ---------- กรอกยอดนับในเว็บ ----------
-const PK = (item, code, qty, base, count) => [['', '', '', '1', item, code, qty, '', '', ''], ['', '', '', '', '', 'KG(kg/kg)', base, count, count * 10, '']];
-test('ไฟล์นับ: จำลังและแพ็คที่นับแยกไว้', () => {
-  const c = COGS.parseCount([CH, cGroup('Produce'), ...PK('มันฝรั่ง', 'CTN_15kg', 24, 105.93, 465.93), ...PK('ปีก', 'PAC_2kg/pack/18ea', 8, 17, 33), ...PK('แปลก', 'CTN_50kg', 9, 1, 20), cRow('ผัก', 'KG', 5, 5, 50)]);
-  assert.deepEqual(c.map(x => [x.item, x.count, x.packs]), [['มันฝรั่ง', 465.93, [['CTN', 15, 24]]], ['ปีก', 33, [['PAC', 2, 8]]], ['แปลก', 20, undefined], ['ผัก', 5, undefined]]);
-});
-
-test('ใบนับ: รายการที่ต้องนับ หน่วยลัง และของที่ไม่ต้องนับ', () => {
-  const r = { ...BASE(), items: [it('Produce', 'Farm Frites', 100, 50, 0, 30), it('Drinks', 'น้ำ(1x12)', 5, 24, 0, 12), it('Drinks', 'หมดแล้ว', 5, 0, 0, 0), it('Supplies Used', 'กระดาษ', 3, 0, 0, 9)] };
-  r.items[1].unit = 'BT(bt/ea)'; const s = COGS.countSheet(r), of = n => s.find(x => x.item === n);
-  assert.deepEqual([of('Farm Frites').packs, of('น้ำ(1x12)').packs, of('หมดแล้ว').packs], [[['CTN', 15]], [['PAC', 12]], []]);
-  assert.deepEqual(s.filter(x => x.extra).map(x => x.item), ['กระดาษ']); assert.deepEqual(s.filter(x => x.none).map(x => x.item), ['หมดแล้ว']);
-  // ลำดับและหน่วยตามที่นับครั้งก่อน
-  const k = COGS.countSheet(r, [[{ item: 'หมดแล้ว', count: 0 }, { item: 'น้ำ(1x12)', count: 5, packs: [['PAC', 6, 1]] }]]);
-  assert.deepEqual(k.filter(x => x.group === 'Drinks').map(x => x.item), ['หมดแล้ว', 'น้ำ(1x12)']); assert.deepEqual(k.find(x => x.item === 'น้ำ(1x12)').packs, [['PAC', 6]]);
-  // วันแรกของเดือน ยังไม่มียอดใช้: ไม่ซ่อนรายการไหน
-  assert.equal(COGS.countSheet({ ...r, items: r.items.map(i => ({ ...i, actual: 0, theo: 0 })) }).some(x => x.extra), false);
-});
-
-test('ใบนับ: กรอกแล้วได้ยอดเดียวกับไฟล์ Closing และเปิดกลับมาแก้ได้', () => {
-  const rows = COGS.countSheet(NOW()), vals = { 'ไก่': [12], 'กล่อง': [250], 'ผัก': [10] }, list = COGS.countList(rows, vals);
-  assert.deepEqual(list.map(c => [c.group, c.item, c.count, c.value]), cnt().map(c => [c.group, c.item, c.count, c.value]));
-  checkDay(COGS.today(NOW(), list)); assert.deepEqual(COGS.countVals(rows, list), vals);
-  const f = [{ group: 'Produce', item: 'Farm Frites', unit: 'KG', price: 95, packs: [['CTN', 15]], none: false, extra: false }], v = { 'Farm Frites': [105.93, 24] }, l = COGS.countList(f, v);
-  assert.equal(l[0].count, 465.93); assert.deepEqual(COGS.countVals(f, l), v); assert.deepEqual(COGS.countVals(f, [{ item: 'Farm Frites', count: 40 }]), { 'Farm Frites': [40, null] });
-});
-
-test('ใบนับ: ไม่กรอกไม่ใช่ศูนย์ ยกเว้นของที่ไม่มีอยู่แล้ว', () => {
-  const row = (item, none, extra) => ({ group: 'g', item, unit: 'EA', price: 1, packs: [], none, extra }), rows = [row('ก', false, false), row('ข', true, false), row('ค', true, true), row('ง', false, false)];
-  assert.deepEqual(COGS.countList(rows, { 'ง': [0] }).map(c => [c.item, c.count]), [['ข', 0], ['ง', 0]]);
-});

@@ -211,7 +211,6 @@ const COGS = (() => {
 
   /* ---------- COG ล่วงหน้า ---------- */
   // ไฟล์นับสต็อก InventoryDetails: Item หนึ่งตัวมีได้หลายบรรทัด (นับเป็นลัง + นับเป็นชิ้น) ช่อง Count ของบรรทัดสุดท้ายคือยอดรวม
-  // บรรทัดที่นับเป็นลัง/แพ็คมีรหัสหน่วยแบบ CTN_15kg (1 CTN = 15) เก็บไว้ใน packs = [[หน่วย, จำนวนต่อหน่วย, นับได้]]
   function parseCount(rows) {
     let r = -1, m = null;
     for (let i = 0; i < Math.min(rows.length, 40) && !m; i++) {
@@ -235,12 +234,9 @@ const COGS = (() => {
         line = { unit, count: null, value: 0 };
       }
       if (!line) continue;
-      const pk = !isNum(row[m.count]) && isNum(row[m.qty]) && /^([a-z]+)_(\d+(?:\.\d+)?)/i.exec(unit);
-      if (pk) { const p = (it.packs ??= []), u = pk[1].toUpperCase(), n = +pk[2], x = p.find(x => x[0] === u && x[1] === n); if (x) x[2] += num(row[m.qty]); else p.push([u, n, num(row[m.qty])]); }
       if (isNum(row[m.count])) line = { unit, count: num(row[m.count]), value: m.value >= 0 ? num(row[m.value]) : 0 };
     }
     close();
-    for (const c of out.values()) if (c.packs && c.packs.reduce((t, p) => t + p[1] * p[2], 0) > c.count + 1e-6) delete c.packs; // แปลงหน่วยไม่ลงตัวกับยอดรวม ไม่ใช้
     return out.size ? [...out.values()] : null;
   }
 
@@ -252,31 +248,6 @@ const COGS = (() => {
     return i => { const c = byKey.get(key(i.group, i.item)) || byName.get(i.item); return c && c.count != null ? c : null; };
   }
   const have = i => i.open + i.recv + i.trans + i.prod;
-
-  /* ---------- กรอกยอดนับในเว็บแทนไฟล์ Closing ---------- */
-  // ของที่นับเป็นลัง/แพ็คบวกเศษ เหมือนในไฟล์ Closing
-  const PACKS = [[/farm frites/i, 'CTN', 15], [/^พาร์มีซาน/, 'CTN', 8], [/middle wing|wing ?stick/i, 'PAC', 2]];
-  function packsOf(i) {
-    const hit = PACKS.find(([re]) => re.test(i.item)); if (hit) return [hit.slice(1)];
-    const bt = /^BT\b/i.test(i.unit || '') && /\(1x(\d+)\)/i.exec(i.item); return bt ? [['PAC', +bt[1]]] : [];
-  }
-  /* ใบนับของร้าน: rec = รายงานที่ใช้รายชื่อ, known = ยอดนับครั้งก่อน ๆ ล่าสุดก่อน (จำหน่วยและลำดับ), all = รายงานทุกรอบของร้าน
-     กลุ่มที่ไม่เคยมีการใช้ (ของทำความสะอาด อุปกรณ์) ไม่ต้องนับ ติด extra ไว้ none = ไม่มีของอยู่แล้ว เว้นว่างได้ */
-  function countSheet(rec, known = [], all = [rec]) {
-    const live = new Set(all.flatMap(r => r.items.filter(i => i.actual || i.theo).map(i => i.group))), at = new Map((known[0] || []).map((c, n) => [c.item, n])), packs = new Map(), groups = [...new Set(rec.items.map(i => i.group))];
-    for (const list of known) for (const c of list) if (c.packs?.length && !packs.has(c.item)) packs.set(c.item, c.packs.map(p => p.slice(0, 2)));
-    return rec.items.map((i, n) => ({ group: i.group, item: i.item, unit: i.unit, price: i.price, packs: packs.get(i.item) || packsOf(i), none: Math.abs(have(i)) < 1e-6, extra: live.size > 0 && !live.has(i.group) && !at.has(i.item), n }))
-      .sort((a, b) => groups.indexOf(a.group) - groups.indexOf(b.group) || (at.get(a.item) ?? 1e6 + a.n) - (at.get(b.item) ?? 1e6 + b.n));
-  }
-  const r4 = v => Math.round(v * 1e4) / 1e4, typed = v => !!v && v.some(x => x != null);
-  // vals[item] = [หน่วยหลัก, แพ็คที่ 1, …] ช่องว่างเป็น null
-  const countSum = (row, v) => r4((v?.[0] || 0) + row.packs.reduce((t, [, n], k) => t + n * (v?.[k + 1] || 0), 0));
-  const countList = (rows, vals) => rows.filter(r => typed(vals[r.item]) || r.none && !r.extra).map(r => { const v = vals[r.item], count = countSum(r, v); return { group: r.group, item: r.item, unit: r.unit, count, value: count * r.price, ...(r.packs.length && { packs: r.packs.map(([u, n], k) => [u, n, v?.[k + 1] || 0]) }) }; });
-  function countVals(rows, list) {
-    const by = new Map(list.map(c => [c.item, c])), out = {};
-    for (const r of rows) { const c = by.get(r.item); if (c?.count == null) continue; const q = r.packs.map(([u, n]) => c.packs?.find(p => p[0] === u && p[1] === n)?.[2] || null); out[r.item] = [r4(c.count - r.packs.reduce((t, [, n], k) => t + n * (q[k] || 0), 0)), ...q]; }
-    return out;
-  }
   // รายงานที่ใส่ยอดนับของสิ้นวันแล้ว: ใช้ = ยกมา + Receive + โอน − ที่นับได้ ตัวที่ไม่ได้นับใช้ Actual ของรายงาน
   function counted(rec, count) {
     const of = matcher(count);
@@ -373,6 +344,6 @@ const COGS = (() => {
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, counted, countSheet, countSum, countList, countVals, today, addDays, analyze, rule, itemKey, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, counted, today, addDays, analyze, rule, itemKey, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;
