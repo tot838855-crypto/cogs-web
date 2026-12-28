@@ -562,9 +562,9 @@ function emptyText(plan, r, mix, order) {
   $('eLead').textContent = r && !dated ? 'รายงานที่เปิดอยู่ไม่มีช่วงวันที่ ใช้คำนวณหน้านี้ไม่ได้ อัปโหลด All Items ที่มีวันที่' : 'ดูได้ทั้งวันนี้วันเดียว และตั้งแต่วันที่ 1 ถึงวันนี้ ไม่ต้องรอระบบตัดสต็อก';
   $('eNote').textContent = 'เลือกพร้อมกันสองไฟล์ได้ (.xlsx, .xls, .csv)';
   $('eTwo').innerHTML = (all && dated ? li(1, 'All Items Status by Cost Center', esc(`${span(r)} · ${r.center}`)) : li(0, 'All Items Status by Cost Center', w ? `ช่วง ${esc(brief(w.date.slice(0, 8) + '01', w.date))}` : 'ช่วงวันที่ 1 ถึงวันนี้'))
-    + (c ? li(1, 'Closing (InventoryDetails)', `${c.count.length} รายการ${w ? ` · นับ ${esc(short(w.date))}` : ''}${w && dated ? ` <button type="button" class="btn" data-same>ไฟล์นี้นับวันที่ ${esc(short(r.end))}</button>` : ''}`) : li(0, 'Closing (InventoryDetails)', all && dated ? `นับสิ้นวันที่ ${esc(short(r.end))}` : 'นับสิ้นวันนี้'));
+    + (c ? li(1, 'Closing (InventoryDetails)', `${c.count.length} รายการ${w ? ` · นับ ${esc(short(w.date))}` : ''}${w && dated ? ` <button type="button" class="btn" data-count>แก้ยอดนับ</button><button type="button" class="btn" data-same>ไฟล์นี้นับวันที่ ${esc(short(r.end))}</button>` : ''}`) : li(0, 'Closing (InventoryDetails)', dated ? `วางไฟล์ที่นับสิ้นวันที่ ${esc(short(r.end))} หรือกรอกเอง <button type="button" class="btn" data-count>${draftN(r.center, countDay(r)) ? `กรอกต่อ (${draftN(r.center, countDay(r))} รายการ)` : 'กรอกยอดนับในเว็บ'}</button>` : 'วางไฟล์ที่นับสิ้นวันนี้ หรือกรอกเองในเว็บหลังวาง All Items'));
 }
-$('eTwo').addEventListener('click', e => { const r = rec(), w = waitOf(r); if (!('same' in e.target.dataset) || !w) return; settle(r, w); delete plans['~' + r.center]; savePlans(); notice(''); render(); });
+$('eTwo').addEventListener('click', e => { const r = rec(), w = waitOf(r); if ('count' in e.target.dataset) return countOpen(r, w ? w.date : countDay(r)); if (!('same' in e.target.dataset) || !w) return; settle(r, w); delete plans['~' + r.center]; savePlans(); notice(''); render(); });
 
 // ยอดของวันแรกถึงวันก่อน from: จากยอดขายรายวัน หรือจากรายงานวันก่อนที่เคยใส่ยอดไว้
 function earlier(r, from) {
@@ -605,7 +605,11 @@ function planTop(r, p) {
   // ของที่ทำให้ตัวเลขเพี้ยน: บอกผลต่อ COG และพาไปดูรายการ
   const key = m === 'day' ? 'dayFlag' : 'flag', neg = F.rows.filter(x => x[key] === 'neg' && x.bucket !== 'none'), negB = neg.reduce((s, x) => s - x[m === 'day' ? 'dayB' : 'useB'], 0), miss = F.rows.filter(x => x[key] === 'miss');
   const warn = !S ? [] : [negB >= 300 ? `มี ${neg.length} รายการนับได้มากกว่าของที่ควรเหลือ รวม ${b0(negB)} บาท COG จึงต่ำกว่าจริง ตรวจว่านับเกิน หรือ All Items ยังไม่รวมของที่เข้าวันนี้` : '',
-    miss.length ? `มี ${miss.length} รายการไม่อยู่ในไฟล์ Closing จึงยังไม่รวมที่ใช้วันนี้` : '', F.extra.length ? `มี ${F.extra.length} รายการใน Closing ที่ไม่มีใน All Items ตรวจว่าเป็นไฟล์ของร้านเดียวกัน` : ''].filter(Boolean);
+    miss.length ? `มี ${miss.length} รายการยังไม่มียอด Closing จึงยังไม่รวมที่ใช้วันนี้` : '', F.extra.length ? `มี ${F.extra.length} รายการใน Closing ที่ไม่มีใน All Items ตรวจว่าเป็นไฟล์ของร้านเดียวกัน` : ''].filter(Boolean);
+  const w = waitOf(r), last = lastRep(r.center), next = w ? w.date : r === last && closeDay() > r.end ? closeDay() : null; // วันใหม่ที่ยังไม่มีรายงาน
+  if (w) warn.unshift(`มียอดนับ ${short(w.date)} รออยู่ อัปโหลด All Items ที่ถึงวันที่ ${short(w.date)} แล้วเว็บคิด COG ให้ทันที`);
+  $('pCount').textContent = next ? `${w ? 'แก้ยอดนับ' : draftN(r.center, next) ? 'กรอกต่อ' : 'กรอกยอดนับ'} ${short(next)}` : 'แก้ยอดนับ'; $('pCount').dataset.d = next || r.end;
+  $('pEdit').hidden = !next; $('pEdit').textContent = `แก้ยอดนับ ${short(r.end)}`; $('pEdit').dataset.d = r.end;
   $('pWarn').hidden = !warn.length; $('pWarn').innerHTML = `<div class="glass warn"><div>${warn.map(x => `<p>${esc(x)}</p>`).join('')}</div>${neg.length || miss.length ? '<button type="button" class="btn dark" id="pGo">ดูรายการ</button>' : ''}</div>`;
   if (!$('pPlate')) { const c = $('plate').cloneNode(true); c.id = 'pPlate'; $('pGrid').append(c); }
   const L = S || F.total; $('pPlate').hidden = !S; $('pLines').parentNode.hidden = !S; plate($('pPlate'), L.line); $('pLines').innerHTML = linesHTML(L.lines);
@@ -625,7 +629,7 @@ function planTop(r, p) {
   for (const b of [v1, v2]) b.setAttribute('aria-pressed', b.dataset.v === pView);
   $('pItems').hidden = !S;
 }
-const TAG = { neg: 'นับได้มากกว่าของที่ควรเหลือ', low: 'ใช้น้อยผิดปกติ ควรนับซ้ำ', high: 'ใช้มากผิดปกติ ควรนับซ้ำ', miss: 'ไม่อยู่ในไฟล์ Closing' };
+const TAG = { neg: 'นับได้มากกว่าของที่ควรเหลือ', low: 'ใช้น้อยผิดปกติ ควรนับซ้ำ', high: 'ใช้มากผิดปกติ ควรนับซ้ำ', miss: 'ยังไม่มียอด Closing' };
 const listed = x => x.counted || x.use > 0 || x.avg > 0;
 function planPick() {
   const q = $('pq').value.trim().toLowerCase(), day = pNow() === 'day', k = day ? 'dayB' : 'useB', f = day ? 'dayFlag' : 'flag';
@@ -636,7 +640,7 @@ function planTable() {
   const day = pNow() === 'day', S = F[day ? 'day' : 'total']; if (!S) return; const f = day ? 'dayFlag' : 'flag', k = day ? 'dayB' : 'useB', u = x => ` <small>${esc(x.unit.split('(')[0])}</small>`;
   const head = day ? ['ก่อนนับ', 'Closing', 'ปกติวันละ'] : ['ยกมา', 'Receive', 'Closing'], cells = x => (day ? [x.before, x.close, near(x.avg)] : [x.open, x.recv, x.close]).map(v => `<td>${qty(v)}</td>`).join('');
   $('plist').innerHTML = `<thead><tr><th class="nm l">Item</th><th class="d">ใช้ไป</th><th class="c">Use (บาท)</th><th class="c">% ยอดขาย</th>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${pRows.map(x =>
-    `<tr><td class="nm l">${esc(x.item)}${x[f] ? `<span class="tag">${TAG[x[f]]}</span>` : ''}</td><td class="d">${qty(day ? x.day : x.use)}${u(x)}</td><td class="c${x[k] <= -1 ? ' o' : ''}">${b0(x[k])}</td><td class="c">${S.sale ? pc(x[k] / S.sale * 100) : '–'}</td>${cells(x)}</tr>`).join('') || `<tr><td class="l" colspan="7">${pView === 'fix' && !$('pq').value ? 'ไม่มีรายการที่ต้องตรวจ' : 'ไม่พบรายการ'}</td></tr>`}</tbody>`;
+    `<tr><td class="nm l">${esc(x.item)}${x[f] ? `<button type="button" class="tag" data-fix="${esc(x.item)}" title="แก้ยอดนับ">${TAG[x[f]]} ›</button>` : ''}</td><td class="d">${qty(day ? x.day : x.use)}${u(x)}</td><td class="c${x[k] <= -1 ? ' o' : ''}">${b0(x[k])}</td><td class="c">${S.sale ? pc(x[k] / S.sale * 100) : '–'}</td>${cells(x)}</tr>`).join('') || `<tr><td class="l" colspan="7">${pView === 'fix' && !$('pq').value ? 'ไม่มีรายการที่ต้องตรวจ' : 'ไม่พบรายการ'}</td></tr>`}</tbody>`;
 }
 function planRefresh() { const r = rec(), p = pairOf(r); syncSheet(r, p); planCalc(r, p); planTop(r, p); planPick(); planTable(); savePlans(); }
 const planTurn = () => { const r = rec(), p = pairOf(r); if (p && F) { planTop(r, p); planPick(); planTable(); } };
@@ -653,6 +657,84 @@ $('pWarn').addEventListener('click', e => { if (e.target.id !== 'pGo') return; p
 $('pView').addEventListener('click', e => { if (e.target.dataset.v) { pView = e.target.dataset.v; pick(e.target, () => { $('pq').value = ''; planTurn(); }); } });
 for (const id of ['pq', 'pSort']) $(id).addEventListener('input', () => { planPick(); planTable(); });
 $('pDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อเอาออก', () => { delete plans[cur]; savePlans(); notice(''); render(); scrollTo({ top: 0 }); }));
+/* ---------- กรอกยอดนับในเว็บ ---------- */
+// drafts[ชื่อร้าน][วันที่] = {item: [หน่วยหลัก, แพ็ค…]} เก็บทุกครั้งที่พิมพ์ กด "คิด COG" แล้วจึงกลายเป็นยอด Closing เหมือนวางไฟล์
+let drafts = {}, K = null;
+try { drafts = JSON.parse(localStorage.getItem('cogs-web:count') || '{}') || {}; } catch {}
+const saveDrafts = () => { try { localStorage.setItem('cogs-web:count', JSON.stringify(drafts)); } catch { notice('เบราว์เซอร์นี้ไม่ให้บันทึกข้อมูล ยอดที่กรอกจะหายเมื่อปิดหน้า', true); } };
+const full = v => !!v && v.some(x => x != null), filled = o => Object.values(o || {}).filter(full).length;
+function draftN(c, d) { return filled(drafts[c]?.[d]); }
+const repsOf = c => [...recs.values()].filter(r => r.center === c && r.start && r.end).sort(byDate);
+function lastRep(c) { return repsOf(c)[0] || null; }
+function countDay(r) { const d = closeDay(); return r.end >= d || justNow(upAt.get(r.id)) ? r.end : d; }
+const savedOn = (c, d) => { const r = repsOf(c).find(r => r.end === d), w = plans['~' + c]; return (r && pairOf(r) || w?.date === d && w || null)?.count || null; };
+function countLoad() {
+  const own = repsOf(K.center), at = own.find(r => r.end === K.date);
+  const known = Object.entries(plans).filter(([k, p]) => p?.count && (k === '~' + K.center || recs.get(k)?.center === K.center)).map(x => x[1]).sort((a, b) => b.date.localeCompare(a.date)).map(p => p.count);
+  const saved = savedOn(K.center, K.date);
+  Object.assign(K, { rec: at || null, late: !at && K.date < own[0].end, saved: !!saved, sure: false, bad: new Set() });
+  K.rows = COGS.countSheet(at || own[0], known, own); K.vals = structuredClone(drafts[K.center]?.[K.date] || (saved ? COGS.countVals(K.rows, saved) : {}));
+}
+function countOpen(r, date, item) {
+  K = { center: r.center, date, all: false }; countLoad(); notice('');
+  $('cntQ').value = ''; $('cntOnly').checked = false; $('cntD').value = date; $('cntD').min = repsOf(r.center).at(-1).end; $('cntD').max = ORDER.now(Date.now()).d > date ? ORDER.now(Date.now()).d : date;
+  if (item && K.rows.find(x => x.item === item)?.extra) K.all = true;
+  countRows(); $('cnt').showModal(); const body = $('cnt').querySelector('.adjBody'); body.scrollTop = 0;
+  const el = item && [...$('cntList').querySelectorAll('.ci')].find(x => K.rows[x.dataset.i].item === item); if (el) { el.scrollIntoView({ block: 'center' }); const i = el.querySelector('input'); i.focus({ preventScroll: true }); i.select(); } else body.focus();
+}
+const code = u => esc(String(u || '').split('(')[0]);
+function countRows() {
+  const q = $('cntQ').value.trim().toLowerCase(), only = $('cntOnly').checked; let g = null;
+  const rows = K.rows.map((r, i) => [r, i]).filter(([r]) => q ? r.item.toLowerCase().includes(q) : (K.all || !r.extra || full(K.vals[r.item])) && (!only || !full(K.vals[r.item]) && !r.none));
+  $('cntList').innerHTML = rows.map(([r, i]) => {
+    const v = K.vals[r.item] || [], box = (k, u) => `<span class="cq"><input data-k="${k}" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${v[k] ?? ''}"${r.none ? ' placeholder="0"' : ''} aria-label="${esc(r.item)} ${u}"><small>${u}</small></span>`;
+    const h = r.group !== g ? `<h3>${esc(g = r.group)}</h3>` : '';
+    return `${h}<div class="ci${full(v) ? ' ok' : ''}" data-i="${i}"><div class="nm"><b>${esc(r.item)}</b>${r.packs.map(([u, n]) => `<small>1 ${esc(u)} = ${qty(n)} ${code(r.unit)}</small>`).join('')}</div><div class="cqs">${r.packs.map(([u], k) => box(k + 1, esc(u))).join('')}${box(0, code(r.unit))}${r.packs.length ? '<output></output>' : ''}</div></div>`;
+  }).join('') || `<p class="none">${only && !q ? 'นับครบทุกรายการแล้ว' : 'ไม่พบรายการ'}</p>`;
+  for (const el of $('cntList').querySelectorAll('.ci output')) countSum(el.closest('.ci'));
+  const more = K.rows.filter(r => r.extra).length; $('cntMore').hidden = !more || !!q || only; $('cntMore').textContent = K.all ? 'ซ่อนของที่ปกติไม่นับ' : `แสดงของที่ปกติไม่นับอีก ${more} รายการ`;
+  countHead();
+}
+function countSum(el) { const r = K.rows[el.dataset.i], v = K.vals[r.item], o = el.querySelector('output'); el.classList.toggle('ok', full(v)); if (o) o.textContent = full(v) && v.slice(1).some(x => x) ? `= ${qty(COGS.countSum(r, v))} ${r.unit.split('(')[0]}` : ''; }
+const countLeft = () => K.rows.filter(r => !r.extra && !r.none && !full(K.vals[r.item])).length;
+function countHead() {
+  const need = K.rows.filter(r => !r.extra && !r.none).length, left = countLeft(), n = filled(K.vals), today = short(K.date);
+  $('cntN').textContent = left ? `นับแล้ว ${need - left} จาก ${need}` : `นับครบ ${need} รายการแล้ว`; $('cntBar').style.width = `${need ? (need - left) / need * 100 : 0}%`;
+  const o = Object.keys(drafts[K.center] || {}).filter(d => d !== K.date && draftN(K.center, d)).sort().pop();
+  $('cntOld').hidden = !o; if (o) $('cntOld').innerHTML = `มียอดที่กรอกค้างไว้ของ ${esc(short(o))} ${draftN(K.center, o)} รายการ <button type="button" class="btn" data-old="${o}">เปิดของวันนั้น</button>`;
+  $('cntOk').disabled = K.late || !n || K.bad.size > 0; $('cntOk').textContent = K.sure && left ? 'คิด COG เลย' : K.rec ? 'คิด COG' : 'บันทึกยอดนับ';
+  $('cntS').textContent = K.late ? `ไม่มี All Items ที่ถึงวันที่ ${today} เลือกวันอื่น` : K.bad.size ? 'มีช่องที่ไม่ใช่ตัวเลข' : K.sure && left ? `ยังไม่ได้นับ ${left} รายการ ถ้าไม่มีของให้ใส่ 0` : !K.rec ? `ยังไม่มี All Items ที่ถึงวันที่ ${today} บันทึกไว้ก่อนได้` : 'ยอดที่พิมพ์เก็บให้อัตโนมัติ';
+}
+function countKeep() { const c = drafts[K.center] ??= {}, old = ORDER.add(K.date, -14); c[K.date] = K.vals; for (const d in c) if (d < old || !filled(c[d])) delete c[d]; saveDrafts(); }
+$('cntList').addEventListener('input', e => {
+  const el = e.target.closest('.ci'), r = K.rows[el.dataset.i], k = +e.target.dataset.k, raw = e.target.value.trim(), v = COGS.num(raw), key = r.item + '|' + k, bad = raw !== '' && !(v >= 0 && /^[\d.,\s]+$/.test(raw));
+  bad ? K.bad.add(key) : K.bad.delete(key); e.target.classList.toggle('bad', bad);
+  const a = K.vals[r.item] ??= Array(r.packs.length + 1).fill(null); a[k] = raw === '' || bad ? null : v; if (!full(a)) delete K.vals[r.item];
+  countSum(el); countHead(); countKeep();
+});
+$('cntList').addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const a = [...$('cntList').querySelectorAll('input')], n = a[a.indexOf(e.target) + 1]; if (n) { n.focus(); n.select(); } else $('cntOk').focus(); });
+$('cntQ').addEventListener('input', countRows); $('cntOnly').addEventListener('change', countRows);
+$('cntMore').addEventListener('click', () => { K.all = !K.all; countRows(); });
+$('cntClear').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อล้าง', () => { K.vals = {}; K.bad.clear(); K.sure = false; countKeep(); countRows(); }));
+function countGo(d) { K.date = d; countLoad(); $('cntD').value = d; countRows(); }
+$('cntD').addEventListener('change', e => { // เลือกวันผิดแล้วกรอกไปก่อน: ย้ายยอดที่กรอกค้างไปวันใหม่ให้
+  const d = e.target.value, c = drafts[K.center]; if (!d || d === K.date) { e.target.value = K.date; return; }
+  if (draftN(K.center, K.date) && !K.saved && !draftN(K.center, d) && !savedOn(K.center, d)) { c[d] = K.vals; delete c[K.date]; saveDrafts(); } countGo(d);
+});
+$('cntOld').addEventListener('click', e => { if (e.target.dataset.old) countGo(e.target.dataset.old); });
+$('cntX').addEventListener('click', () => $('cnt').close());
+$('cnt').addEventListener('click', e => { if (e.target === e.currentTarget) e.target.close(); });
+$('cnt').addEventListener('close', () => { if (location.hash === '#plan') render(); });
+$('cntOk').addEventListener('click', () => {
+  if (countLeft() && !K.sure) { K.sure = true; $('cntQ').value = ''; $('cntOnly').checked = true; countRows(); $('cnt').querySelector('.adjBody').scrollTop = 0; return; }
+  const c = { count: COGS.countList(K.rows, K.vals), file: '', at: Date.now() }, k = '~' + K.center, r = K.rec;
+  if (r) { settle(r, c); if (plans[k]?.date <= K.date) delete plans[k]; cur = r.id; } else plans[k] = { ...c, date: K.date };
+  if (drafts[K.center]) delete drafts[K.center][K.date]; saveDrafts(); savePlans(); recount(K.center, K.date); saveOrders(); pView = 'all';
+  notice(`บันทึกยอดนับ ${short(K.date)} แล้ว ${c.count.length} รายการ${r ? '' : ` อัปโหลด All Items ที่ถึงวันที่ ${short(K.date)} เพิ่มอีกไฟล์`}`); $('cnt').close(); scrollTo({ top: 0 });
+});
+for (const id of ['pCount', 'pEdit']) $(id).addEventListener('click', e => countOpen(rec(), e.currentTarget.dataset.d));
+$('plist').addEventListener('click', e => { const b = e.target.closest('[data-fix]'); if (b) countOpen(rec(), rec().end, b.dataset.fix); });
+
 addEventListener('hashchange', () => { linkFromHash(); marks(); soon(() => { render(true); scrollTo({ top: 0 }); }); });
 document.querySelector('.tabs').addEventListener('click', () => notice(''));
 

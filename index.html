@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=138bd8a6">
+<link rel="stylesheet" href="style.css?v=40db6a49">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -88,7 +88,7 @@
     <div class="heroGrid wrap" id="pGrid">
       <div class="say glass">
         <p class="where" id="pWhere"></p>
-        <select id="pMode" aria-label="ช่วงที่ดู"></select>
+        <div class="pTop"><select id="pMode" aria-label="ช่วงที่ดู"></select><button type="button" class="btn" id="pCount"></button></div>
         <h1 id="pHead"></h1>
         <p class="lead" id="pLead"></p>
         <form class="inputs" id="pInputs">
@@ -179,7 +179,7 @@
   <section class="glass band sum wide">
     <div>
       <h2>ตารางสรุป</h2>
-      <button type="button" class="btn quiet" id="pDel">เอาไฟล์ Closing ออก</button>
+      <div class="row"><button type="button" class="btn" id="pEdit"></button><button type="button" class="btn quiet" id="pDel">เอายอด Closing ออก</button></div>
     </div>
     <table id="psum"></table>
   </section>
@@ -269,6 +269,24 @@
   </div>
 </dialog>
 
+<dialog id="cnt" aria-labelledby="cntH">
+  <div class="adjHead">
+    <div class="headRow"><h2 id="cntH">กรอกยอดนับ</h2><button type="button" class="btn quiet" id="cntX">ปิด</button></div>
+    <div class="cntTop"><label for="cntD">นับสิ้นวันที่ <input type="date" id="cntD"></label><span id="cntN" role="status"></span></div>
+    <span class="track" aria-hidden="true"><i id="cntBar"></i></span>
+  </div>
+  <div class="adjBody" tabindex="-1">
+    <p id="cntOld" hidden></p>
+    <div class="row tools">
+      <input id="cntQ" type="search" placeholder="ค้นหาชื่อ Item" aria-label="ค้นหาชื่อ Item">
+      <label class="only"><input type="checkbox" class="sw" id="cntOnly"> <span>เฉพาะที่ยังไม่นับ</span></label>
+    </div>
+    <div id="cntList"></div>
+    <div class="row"><button type="button" class="btn" id="cntMore"></button><button type="button" class="btn quiet" id="cntClear">ล้างที่กรอก</button></div>
+  </div>
+  <div class="cntFoot"><p id="cntS" role="status"></p><button type="button" class="btn main" id="cntOk">คิด COG</button></div>
+</dialog>
+
 <dialog id="put" aria-labelledby="putH">
   <form id="putF" novalidate>
     <h2 id="putH">วางรายการที่สั่งแล้ว</h2>
@@ -293,14 +311,14 @@
 <div id="over" hidden>วางไฟล์เพื่อวิเคราะห์</div>
 
 <script src="vendor/xlsx.full.min.js" defer></script>
-<script src="engine.js?v=8cf63dcc" defer></script>
+<script src="engine.js?v=e1964f71" defer></script>
 <script src="sheet.js?v=3a3727e2" defer></script>
 <script src="branch.js?v=89a24afe" defer></script>
 <script src="share.js?v=b4c6244d" defer></script>
 <script src="files.js?v=299069d5" defer></script>
 <script src="order.js?v=2ca765bd" defer></script>
 <script src="export.js?v=51cb7122" defer></script>
-<script src="app.js?v=5ec9f2f9" defer></script>
+<script src="app.js?v=b8e202f6" defer></script>
 <script src="glass.js?v=e55f5ea7" defer></script>
 </body>
 </html>
