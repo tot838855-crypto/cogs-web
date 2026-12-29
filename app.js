@@ -277,11 +277,12 @@ const linesHTML = lines => lines.map(l => {
 
 // ตารางหน้าตาเดียวกับช่องสรุปใน Google Sheet ชื่อแถวตรงกับไฟล์ Excel ที่ดาวน์โหลด
 const ROW = { food: 'Cog (Food)', paper: 'Paper', total: 'Cog', waste: 'Waste', variance: 'Variance' };
+const mark = l => l.pct == null ? '' : l.over ? 'over' : 'ok', saleL = r => A.sale && r.auto?.to && r.auto.sale ? `Sale ถึง ${short(r.auto.to)}` : 'Sale';
 function summary(r) {
   $('sumNote').textContent = [r.center, span(r), ownText(A)].filter(Boolean).join(' · ');
-  $('sumSale').textContent = A.sale ? b2(A.sale) : 'ยังไม่ใส่';
+  $('sumSale').textContent = A.sale ? b2(A.sale) : 'ยังไม่ใส่'; $('sumSaleL').textContent = saleL(r);
   $('sum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th><th scope="col">Actual Bath</th><th scope="col">Actual%</th><th scope="col">Target</th></tr></thead><tbody>${A.lines.map(l =>
-    `<tr><th scope="row">${ROW[l.key]}</th><td>${b2(l.baht)}</td><td>${pc(l.pct)}</td><td>${l.target}%</td></tr>`).join('')}</tbody>`;
+    `<tr class="${l.key}"><th scope="row">${ROW[l.key]}</th><td>${b2(l.baht)}</td><td><span class="${mark(l)}">${pc(l.pct)}</span></td><td>${l.target}%</td></tr>`).join('')}</tbody>`;
 }
 
 const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? (shared ? 'ยังตรวจค่ากลางล่าสุดไม่ได้' : 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น') : ''].filter(Boolean).join(' · ');
@@ -647,7 +648,7 @@ function planTop(r, p) {
 
   const cell = l => `<td>${l.pct == null ? '–' : pc(l.pct)}<small>${l.baht == null ? 'ยังไม่ใส่' : b0(l.baht)}</small></td>`, cols = [F.day && [dayT, F.day], !solo && [allT, F.total]].filter(Boolean);
   $('psum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th>${cols.map(([x]) => `<th scope="col">${esc(x)}</th>`).join('')}<th scope="col">Target</th></tr></thead><tbody><tr><th scope="row">ยอดขาย</th>${cols.map(([, a]) => `<td>${a.sale ? b0(a.sale) : 'ยังไม่ใส่'}</td>`).join('')}<td></td></tr>${F.total.lines.map((l, i) =>
-    `<tr><th scope="row">${ROW[l.key]}</th>${cols.map(([, a]) => cell(a.lines[i])).join('')}<td>${l.target}%</td></tr>`).join('')}</tbody>`;
+    `<tr class="${l.key}"><th scope="row">${ROW[l.key]}</th>${cols.map(([, a]) => cell(a.lines[i])).join('')}<td>${l.target}%</td></tr>`).join('')}</tbody>`;
   const n = F.rows.filter(x => listed(x) && x[key]).length, [v1, v2] = $('pView').children;
   v1.textContent = `ทั้งหมด ${F.rows.filter(listed).length}`; v2.textContent = `ควรตรวจ ${n}`;
   for (const b of [v1, v2]) b.setAttribute('aria-pressed', b.dataset.v === pView);
@@ -1154,6 +1155,20 @@ async function save(b, rs, name) {
 $('xlsx').addEventListener('click', e => { const r = rec(); save(e.currentTarget, [r], `COGS_${r.start ? r.start + '_' + r.end : 'report'}.xlsx`); });
 $('xlsxAll').addEventListener('click', e => save(e.currentTarget, [...recs.values()].filter(r => r.center === rec().center).sort(byDate), 'COGS_ทุกรอบ.xlsx'));
 
+// บันทึกตารางสรุปเป็นรูป: ไอโฟนเปิดหน้าแชร์ให้กด "บันทึกรูปภาพ" ลงคลังภาพได้ เครื่องอื่นดาวน์โหลดเลย
+$('sumPic').addEventListener('click', async () => {
+  const r = rec(), b = $('sumPicT'), ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent); if ($('sumPic').disabled) return;
+  $('sumPic').disabled = true; flash(b, 'กำลังสร้างรูป…');
+  try {
+    const data = await SUMPIC.draw({ name: r.center || 'ตารางสรุป', when: span(r), note: isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : '', saleL: saleL(r), sale: A.sale ? b2(A.sale) : 'ยังไม่ใส่', cols: ['Actual Bath', 'Actual%', 'Target'],
+      rows: A.lines.map(l => ({ name: ROW[l.key], baht: b2(l.baht), pct: pc(l.pct), target: l.target + '%', state: mark(l), main: l.key === 'total' })) });
+    const name = `COG_${[r.center, r.start, r.end].filter(Boolean).join('_').replace(/[\\/:*?"<>|]+/g, ' ')}.png`, file = ios && new File([data], name, { type: 'image/png' });
+    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); flash(b, 'เรียบร้อย'); }
+    else { await downloads.save({ filename: name, data }); flash(b, 'บันทึกรูปแล้ว'); }
+  } catch (e) { flash(b, e?.code === 'declined' || e?.name === 'AbortError' ? 'ยกเลิกแล้ว' : 'บันทึกรูปไม่สำเร็จ'); }
+  $('sumPic').disabled = false;
+});
+
 $('del').addEventListener('click', e => again(e.currentTarget, `กดอีกครั้งเพื่อลบ ${span(rec())}`, () => {
   const id = cur; clearTimeout(timers['periods/' + id]); store.typing.delete('periods/' + id); recs.delete(id); delete plans[id]; savePlans(); store.saveRec(id); render(); scrollTo({ top: 0 });
 }));
@@ -1169,7 +1184,7 @@ const boot = d => {
   loadShared();
   // นอก Claude ใช้การดาวน์โหลดของเบราว์เซอร์ตามปกติ
   const plain = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); } };
-  (window.claude?.use ? window.claude.use('downloads') : Promise.resolve(plain)).then(x => { downloads = x; $('xlsx').hidden = !x; if (A) compare([...recs.values()].filter(r => r.center === rec().center).sort(byDate)); }).catch(() => {});
+  (window.claude?.use ? window.claude.use('downloads') : Promise.resolve(plain)).then(x => { downloads = x; $('xlsx').hidden = $('sumPic').hidden = !x; if (A) compare([...recs.values()].filter(r => r.center === rec().center).sort(byDate)); }).catch(() => {});
 };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ cur, scope, sort, q: $('q').value, fv: $('fv').value }));
