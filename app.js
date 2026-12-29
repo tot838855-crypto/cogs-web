@@ -158,7 +158,10 @@ async function readFiles(files) {
       }
     } catch { bad.push(`${f.name}: เปิดไฟล์ไม่ได้ ไฟล์อาจเสียหรือไม่ใช่ Excel`); }
   }
+  const live = !!pending || /^#(plan|order)$/.test(location.hash);
   for (const r of got) {
+    const cut = clip(r, live ? closeDay() : dataDay()), p = plans[r.id];
+    if (cut && !live) keepBase(r.id); else if (p?.base) { delete p.base; savePlans(); }
     const old = recs.get(r.id);
     if (old) for (const k of ['sale', 'waste']) if (r[k] == null) { r[k] = old[k]; if (old.auto?.[k]) (r.auto ??= {})[k] = 1; }
     recs.set(r.id, r); store.saveRec(r.id); upAt.set(r.id, Date.now());
@@ -170,7 +173,7 @@ async function readFiles(files) {
   if (sold.length) { mixCur = [...sold].sort(byDate)[0].id; saveMix(); }
   const cnt = pending;
   if (cnt && location.hash === '#order' && orderBase()) cur = orderBase().id;
-  const ok = got.length === 1 ? `อ่านแล้ว ${got[0].items.length} รายการ · ${span(got[0])}` : got.length ? `อ่านแล้ว ${got.length} รอบ เลือกดูได้จากช่องด้านบน` : '';
+  const ok = got.length === 1 ? `อ่านแล้ว ${got[0].items.length} รายการ · ${span(got[0])}${got[0].till ? `\nไฟล์เลือกช่วงไว้ถึง ${short(got[0].till)} เว็บคิดถึงวันล่าสุดให้` : ''}` : got.length ? `อ่านแล้ว ${got.length} รอบ เลือกดูได้จากช่องด้านบน` : '';
   attach(got);
   if (cnt) {
     if (!rec()) bad.push(`ได้ไฟล์ Closing ${cnt.count.length} รายการแล้ว วางรายงาน All Items Status วันที่ 1 ถึงวันนี้เพิ่มอีกไฟล์`);
@@ -201,7 +204,7 @@ const soon = f => { let ran = 0; const go = () => ran++ || f(); requestAnimation
 const pick = (b, work) => { for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x === b); soon(work); };
 function render(same) {
   if (same !== true) ver++;
-  if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
+  trim(); if (!recs.has(cur)) cur = [...recs.values()].sort(byDate)[0]?.id ?? null;
   attach();
   const files = location.hash === '#files'; $('fmain').hidden = !files; document.body.classList.toggle('atFiles', files);
   if (files) { for (const id of ['empty', 'foot', 'pickBox', 'top', 'main', 'mmain', 'omain', 'ptop', 'pmain']) $(id).hidden = true; document.body.classList.remove('blank'); marks(); return shelfPage(); }
@@ -408,16 +411,20 @@ function sheetFor(center, start, end) {
   return s;
 }
 const sheetOf = r => sheetFor(r.center, r.start, r.end), sheetPlan = (r, p) => sheetFor(r.center, p.from || r.end, r.end);
-const fromSheet = (t, k) => !t?.ready || (k === 'waste' && t.blank) ? null : t[k];
+// ไฟล์ทั้งเดือน: ยอดขายรายวันยังไม่ถึงวันสุดท้าย ก็ใช้ยอดถึงวันล่าสุดที่มี
+const whole = o => !!o.till || !!o.start && o.start.endsWith('-01') && COGS.addDays(o.end, 1).endsWith('-01');
+const fromSheet = (t, k, part) => !(t?.ready || part && t?.last) || (k === 'waste' && t.blank) ? null : t[k];
 function fill(o, s) {
   if (!s?.t) return false; // กำลังโหลดหรือดึงไม่ได้: คงยอดเดิมไว้
   let changed = false;
   if ((o.auto?.sale || o.auto?.waste) && !o.auto.by) { o.auto.by = s.tab; changed = true; }
   for (const k of ['sale', 'waste']) {
-    const v = fromSheet(s.t, k), auto = !!o.auto?.[k];
+    const v = fromSheet(s.t, k, whole(o)), auto = !!o.auto?.[k];
     if ((o[k] != null && !auto && o[k] !== v) || (o[k] ?? null) === v && auto === (v != null)) continue;
     o[k] = v; o.auto = { ...o.auto, [k]: v == null ? 0 : 1, by: s.tab }; changed = true;
   }
+  const to = whole(o) && !s.t.ready && s.t.last || undefined; // ยอดที่ใส่ให้มีถึงวันไหน ถ้ายังไม่ถึงวันสุดท้าย
+  if (o.auto && o.auto.to !== to) { if (to) o.auto.to = to; else delete o.auto.to; changed = true; }
   return changed;
 }
 // เปลี่ยนไปใช้ตัวย่อของสาขาอื่น: ทิ้งยอดที่ดึงมาจากสาขาเดิมก่อน ไม่ให้ค้างถ้าแท็บใหม่ดึงไม่ได้
@@ -447,19 +454,19 @@ const SHEET_ERR = {
   store: (e, s) => `ชื่อสาขาที่ใส่ไม่ตรงกับ ${s.center} (เป็นของ ${e.stores.join(', ')}) ใส่ชื่อของสาขานี้`,
   closed: () => 'เปิดยอดขายรายวันไม่ได้ ตรวจว่าต้นทางยังเปิดแชร์อยู่',
 };
-function sheetNote(o, s) {
+function sheetNote(o, s, strict) {
   if (!link) return [];
   const again = ' <button type="button" data-gs="again">ดึงใหม่</button>';
   if (!tabOf(rec().center)) return [`ยังไม่รู้ว่าไฟล์ของ ${esc(rec().center)} คือสาขาไหน พิมพ์ชื่อสาขาในช่องใส่ยอดขายอัตโนมัติ`];
   if (!s) return ['ไฟล์นี้ไม่มีช่วงวันที่ จึงใส่ยอดให้อัตโนมัติไม่ได้'];
   if (s.busy) return ['กำลังดึงยอดขาย…'];
   if (s.e) return [esc((SHEET_ERR[s.e.code] || SHEET_ERR.closed)(s.e, s)) + again];
-  const t = s.t, out = [];
-  if (!t.ready) return [(t.last ? `ยอดขายรายวันมีถึง ${short(t.last)} ยังไม่ถึง ${short(s.end)} จึงยังไม่ใส่ให้` : 'ยังไม่มียอดขายรายวันของช่วงนี้') + again];
+  const t = s.t, out = [], part = !strict && !t.ready && !!t.last && whole(o), upto = part ? `ถึง ${short(t.last)} ` : '';
+  if (!t.ready && !part) return [(t.last ? `ยอดขายรายวันมีถึง ${short(t.last)} ยังไม่ถึง ${short(s.end)} จึงยังไม่ใส่ให้` : 'ยังไม่มียอดขายรายวันของช่วงนี้') + again];
   const got = ['sale', 'waste'].filter(k => o.auto?.[k]);
-  if (got.length) out.push(`ใส่${got.length > 1 ? 'ยอดขายและ Waste ' : got[0] === 'sale' ? 'ยอดขาย' : ' Waste '}ให้อัตโนมัติแล้ว${again}`);
-  for (const k of ['sale', 'waste']) { const v = fromSheet(t, k); if (v != null && !o.auto?.[k]) out.push(`${k === 'sale' ? 'ยอดขาย' : 'Waste '}รายวันรวมได้ ${b2(v)} <button type="button" data-gs="${k}">ใช้ยอดนี้</button>`); }
-  if (t.noSale.length) out.push(`ไม่มียอดขายวันที่ ${dayRuns(t.noSale)}`);
+  if (got.length) out.push(`ใส่${got.length > 1 ? 'ยอดขายและ Waste ' : got[0] === 'sale' ? 'ยอดขาย' : ' Waste '}${upto}ให้อัตโนมัติแล้ว${again}`);
+  for (const k of ['sale', 'waste']) { const v = fromSheet(t, k, part); if (v != null && !o.auto?.[k]) out.push(`${k === 'sale' ? 'ยอดขาย' : 'Waste '}รายวัน${upto}รวมได้ ${b2(v)} <button type="button" data-gs="${k}">ใช้ยอดนี้</button>`); }
+  const gone = part ? t.noSale.filter(d => d < t.last) : t.noSale; if (gone.length) out.push(`ไม่มียอดขายวันที่ ${dayRuns(gone)}`);
   if (t.noWaste.length) out.push(`ยังไม่ลง Waste วันที่ ${dayRuns(t.noWaste)}`);
   if (!t.mine && t.store) out.push(`ยอดนี้เป็นของ “${esc(t.store)}” ตรวจว่าเป็นสาขานี้`);
   return out;
@@ -518,9 +525,30 @@ const savePlans = () => { try { localStorage.setItem('cogs-web:plan', JSON.strin
 const one = d => span({ start: d, end: d }), short = d => one(d).replace(/ \d{4}$/, ''), brief = (a, b) => span({ start: a, end: b }).replace(/ \d{4}$/, '');
 const pairOf = r => { const p = r && plans[r.id]; return p && r.start && p.date === r.end ? p : null; }, waitOf = r => r && plans['~' + r.center] || null;
 // ไฟล์ Closing ไม่บอกวันที่: ก่อนบ่ายสามถือว่านับเมื่อคืน หลังจากนั้นคือของวันนี้
-const closeDay = () => { const a = ORDER.now(Date.now()); return a.t < '15:00' ? ORDER.add(a.d, -1) : a.d; };
+const closeDay = at => { const a = ORDER.now(at || Date.now()); return a.t < '15:00' ? ORDER.add(a.d, -1) : a.d; };
+/* ไฟล์ที่เลือกช่วงเลยวันนี้ไป เช่น ทั้งเดือน 1–31 ตอนวันที่ 28: ข้อมูลจริงมีแค่ถึงวันล่าสุด จึงถือเป็นรายงาน 1–27 (till = วันสิ้นสุดเดิมในไฟล์)
+   ก่อนสามทุ่มร้านยังไม่ปิด ยอดใช้จึงถึงเมื่อวาน */
+const dataDay = () => { const a = ORDER.now(Date.now()); return a.t < '21:00' ? ORDER.add(a.d, -1) : a.d; };
+function clip(r, day) {
+  const now = ORDER.now(Date.now()).d; if (!r.start || !(r.end > now) || r.start > now) return false;
+  r.till = r.end; r.end = day < r.start ? r.start : day; r.id = r.id.replace(/[^_]*$/, r.end); return true;
+}
+// ไฟล์ทั้งเดือนที่โหลดวันหลังมี Receive ของวันหลังปนมา คู่ที่คิด COG รายวันไว้แล้วจึงใช้รายงานชุดเดิมต่อ
+function keepBase(id) { const p = plans[id], old = recs.get(id); if (p && old && !p.base) { p.base = COGS.pack(old).items; savePlans(); } }
+const withBase = (r, p) => p.base ? { ...r, items: COGS.unpack({ items: p.base }).items } : r;
+// รายงานทั้งเดือนที่เก็บไว้ก่อนมีการตัดวัน
+function trim() {
+  const got = r => r.items.reduce((t, i) => t + i.recv * i.price, 0);
+  for (const r of [...recs.values()]) {
+    const id = r.id, p = plans[id]; if (!clip(r, p?.at ? closeDay(p.at) : dataDay())) continue;
+    const q = recs.get(r.id), keep = q && got(q) > got(r) ? q : r; // ชนกับรายงานที่มีอยู่: ใช้ฉบับที่รับของมามากกว่า = โหลดทีหลัง
+    if (q) { const o = keep === q ? r : q; for (const k of ['sale', 'waste']) if (keep[k] == null && o[k] != null) { keep[k] = o[k]; if (o.auto?.[k]) keep.auto = { ...keep.auto, [k]: 1, by: o.auto.by }; } if (keep === r) keepBase(r.id); }
+    recs.delete(id); store.saveRec(id); recs.set(r.id, keep); store.saveRec(r.id); if (cur === id) cur = r.id;
+    if (p) { delete plans[id]; plans[r.id] ??= { count: p.count, file: p.file, at: p.at, date: r.end, sale: null, waste: null }; savePlans(); }
+  }
+}
 const upAt = new Map(), justNow = t => Date.now() - (t || 0) < 18e5; // รายงานที่เพิ่งอัปโหลด
-function settle(r, c) { const old = plans[r.id]; plans[r.id] = { sale: old?.sale ?? null, waste: old?.waste ?? null, ...(old?.auto && { auto: old.auto }), ...(old?.sys && { sys: old.sys }), ...(old?.from && { from: old.from }), count: c.count, file: c.file, at: c.at, date: r.end }; }
+function settle(r, c) { const old = plans[r.id]; plans[r.id] = { sale: old?.sale ?? null, waste: old?.waste ?? null, ...(old?.auto && { auto: old.auto }), ...(old?.sys && { sys: old.sys }), ...(old?.from && { from: old.from }), ...(old?.base && { base: old.base }), count: c.count, file: c.file, at: c.at, date: r.end }; }
 function recount(center, date) { const st = orders[center]?.stock; if (st) for (const n in st) if (st[n].d <= date) delete st[n]; } // นับใหม่ทั้งร้านแล้ว ยอดที่พิมพ์ก่อนหน้าไม่ใช้
 function attach(got = []) {
   let hit = false; const plan = location.hash !== '#order';
@@ -576,7 +604,7 @@ function earlier(r, from) {
 function money(r) {
   const p = pairOf(r), from = p?.from || r.end, whole = from === r.start, was = earlier(r, from), r2 = v => Math.round(v * 100) / 100, day = {}, total = {};
   for (const k of ['sale', 'waste']) {
-    const d = p?.[k] ?? null, t = r[k] ?? null, b = was?.[k] ?? null;
+    const d = p?.[k] ?? null, t = r.auto?.to && r.auto[k] ? null : r[k] ?? null, b = was?.[k] ?? null;
     total[k] = t ?? (whole ? d : d != null && b != null ? r2(d + b) : null); day[k] = d ?? (whole ? t : t != null && b != null && t >= b ? r2(t - b) : null);
     if (k === 'sale') for (const o of [day, total]) if (!(o.sale > 0)) o.sale = null;
   }
@@ -584,7 +612,7 @@ function money(r) {
   return { day, total, was };
 }
 function planCalc(r, p) {
-  const q = [...recs.values()].filter(x => x.center === r.center && x.start === r.start && x.end < r.end).sort(byDate)[0], c = pairOf(q), prev = q ? (c ? COGS.counted(q, c.count) : q) : null, run = m => COGS.today(r, p.count, { prev, sys: p.sys, money: m }, cfg);
+  const q = [...recs.values()].filter(x => x.center === r.center && x.start === r.start && x.end < r.end).sort(byDate)[0], c = pairOf(q), prev = q ? (c ? COGS.counted(withBase(q, c), c.count) : q) : null, own = withBase(r, p), run = m => COGS.today(own, p.count, { prev, sys: p.sys, money: m }, cfg);
   F = run({}); let save = false;
   if (F.sys && JSON.stringify(F.sys) !== JSON.stringify(p.sys)) { p.sys = F.sys; save = true; } // จำยอดก่อนระบบลงยอดนับ เผื่ออัปโหลดรายงานฉบับหลังลงแล้วทับ
   if (p.from !== F.from) { if ((p.from || r.end) !== F.from) { p.sale = p.waste = null; delete p.auto; } p.from = F.from; save = true; syncSheet(r, p); }
@@ -615,7 +643,7 @@ function planTop(r, p) {
   for (const id of ['pSaleT', 'pWasteT']) $(id).parentNode.hidden = solo; for (const id of ['pSale', 'pWaste']) $(id).parentNode.hidden = !F.day;
   const viaDay = m === 'day' || !!M.was && !!F.day; $('pSale').classList.toggle('need', viaDay && !M.day.sale); $('pSaleT').classList.toggle('need', !viaDay && !M.total.sale); // เน้นช่องเดียวที่ต้องใส่สำหรับช่วงที่ดูอยู่
   $('pNote').innerHTML = (M.was && link && !M.day.sale ? [`ยอดขายรายวันมีถึง ${esc(short(COGS.addDays(F.from, -1)))} พิมพ์ยอด ${esc(dayT)} แล้วเว็บรวมเป็น ${esc(allT)} ให้เอง <button type="button" data-gs="again">ดึงใหม่</button>`]
-    : link && r.sale == null && M.total.sale && M.was ? [`รวมยอด ${esc(allT)} จากยอดขายรายวันกับยอดที่พิมพ์ให้แล้ว`] : sheetNote(r, sheetOf(r))).map(x => `<span>${x}</span>`).join('');
+    : link && (r.sale == null || r.auto?.to && r.auto.sale) && M.total.sale && M.was ? [`รวมยอด ${esc(allT)} จากยอดขายรายวันกับยอดที่พิมพ์ให้แล้ว`] : sheetNote(r, sheetOf(r), true)).map(x => `<span>${x}</span>`).join('');
 
   const cell = l => `<td>${l.pct == null ? '–' : pc(l.pct)}<small>${l.baht == null ? 'ยังไม่ใส่' : b0(l.baht)}</small></td>`, cols = [F.day && [dayT, F.day], !solo && [allT, F.total]].filter(Boolean);
   $('psum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th>${cols.map(([x]) => `<th scope="col">${esc(x)}</th>`).join('')}<th scope="col">Target</th></tr></thead><tbody><tr><th scope="row">ยอดขาย</th>${cols.map(([, a]) => `<td>${a.sale ? b0(a.sale) : 'ยังไม่ใส่'}</td>`).join('')}<td></td></tr>${F.total.lines.map((l, i) =>
@@ -719,7 +747,7 @@ const oRel = d => d === O.at.d ? 'วันนี้' : d === ORDER.add(O.at.d, 
 const orderBase = () => { const c = rec()?.center; return [...recs.values()].filter(r => r.center === c && r.start && r.end).sort(byDate)[0] || null; };
 const oState = () => { const s = orders[orderBase().center] ??= {}; for (const k of ['stock', 'pend', 'pack', 'rounds', 'draft', 'rate']) s[k] ??= {}; s.sent ??= []; s.buf ??= 1; for (const k in s.rounds) if (ORDER.stale(k, s.rounds[k])) delete s.rounds[k]; return s; };
 function orderCalc() {
-  const raw = orderBase(), st = oState(), w1 = waitOf(raw), p = w1?.date > raw.end ? w1 : null, pair = pairOf(raw), base = pair ? COGS.counted(raw, pair.count) : raw, at = ORDER.now(Date.now());
+  const raw = orderBase(), st = oState(), w1 = waitOf(raw), p = w1?.date > raw.end ? w1 : null, pair = pairOf(raw), base = pair ? COGS.counted(withBase(raw, pair), pair.count) : raw, at = ORDER.now(Date.now());
   const w = COGS.weekSplit(base.start, base.end) || (st.week?.id === base.id ? st.week.w : null); if (!w) split(base, 'o:' + base.id, w => { st.week = { id: base.id, w }; saveOrders(); }, () => location.hash === '#order' && orderPage());
   O = ORDER.build({ base, count: p ? { date: p.date, list: p.count } : null, olds: [...recs.values()].filter(r => r.center === base.center && r.id !== base.id && (r.end || '') < base.end).sort(byDate), st, week: w, at, pick: oPick });
   O.base = base; O.plan = p || pair;
