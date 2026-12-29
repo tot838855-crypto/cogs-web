@@ -7,6 +7,7 @@ const sign = s => s.replace(/^-(?=[0.,]*$)/, '').replace('-', '−');
 const b0 = v => sign(N0.format(v)), b2 = v => sign(N2.format(v)), q3 = v => sign(N3.format(v));
 const qty = v => sign(new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(v));
 const pc = v => v == null ? '–' : sign(N2.format(v)) + '%';
+const glide = () => matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth';
 const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const SUB = { food: ['Food', 'วัตถุดิบ'], paper: ['Paper', 'บรรจุภัณฑ์'], total: ['COG รวม', 'Food + Paper'], waste: ['Waste', 'ของเสีย'], variance: ['Variance', 'ต่างจากระบบตัด'] };
 const NAME = { food: 'Food (วัตถุดิบ)', paper: 'Paper (บรรจุภัณฑ์)', total: 'COG รวม', waste: 'Waste (ของเสีย)', variance: 'Variance' };
@@ -189,7 +190,7 @@ async function readFiles(files) {
   const okM = sold.length ? `อ่านรายงานขายแล้ว · ${sold.map(span).join(', ')}` : '';
   notice([ok, okC, okM, ...bad].filter(Boolean).join('\n'), bad.length > 0);
   render();
-  if (location.hash === '#order') return;
+  if (location.hash === '#order' || !matchMedia('(hover:hover) and (pointer:fine)').matches) return; // จอสัมผัส: คีย์บอร์ดจะเด้งบังผล
   if (cnt && rec()) { if (pr && !pr.sale && !link) $('pSale').focus({ preventScroll: true }); }
   else if (got.length === 1 && !rec().sale && !link && !$('top').hidden) $('sale').focus({ preventScroll: true });
 }
@@ -270,7 +271,7 @@ function plate(svg, { food: f, paper: p, total: t }) {
 const linesHTML = lines => lines.map(l => {
   const max = Math.max(l.target, l.pct || 0) * 1.15 || 1, w = l.pct == null ? 0 : Math.max(0, l.pct) / max * 100;
   const gap = l.pct == null ? '' : l.over ? `เกิน ${b0(l.gapBaht)} บาท` : `เหลือ ${b0(-l.gapBaht)} บาท`;
-  return `<div class="ln ${l.key}"><h3>${SUB[l.key][0]} <small>${SUB[l.key][1]}</small></h3><b class="pc">${pc(l.pct)}</b><span class="bt">${l.baht == null ? 'ยังไม่ใส่' : `${b2(l.baht)} บาท`}</span>
+  return `<div class="ln ${l.key}"><h2>${SUB[l.key][0]} <small>${SUB[l.key][1]}</small></h2><b class="pc">${pc(l.pct)}</b><span class="bt">${l.baht == null ? 'ยังไม่ใส่' : `${b2(l.baht)} บาท`}</span>
     <span class="track${l.over ? ' over' : ''}" role="img" aria-label="${l.ratio == null ? 'ยังไม่มียอดขาย' : `${N2.format(l.ratio)} เท่าของเป้า`}"><i style="width:${w}%"></i><u style="left:${l.target / max * 100}%"></u></span>
     <span class="gap ${l.pct == null ? '' : l.over ? 'over' : 'ok'}"><span>เป้า ${l.target}%</span><span>${gap}</span></span></div>`;
 }).join('');
@@ -281,7 +282,7 @@ const mark = l => l.pct == null ? '' : l.over ? 'over' : 'ok', saleL = r => A.sa
 function summary(r) {
   $('sumNote').textContent = [r.center, span(r), ownText(A)].filter(Boolean).join(' · ');
   $('sumSale').textContent = A.sale ? b2(A.sale) : 'ยังไม่ใส่'; $('sumSaleL').textContent = saleL(r);
-  $('sum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th><th scope="col">Actual Bath</th><th scope="col">Actual%</th><th scope="col">Target</th></tr></thead><tbody>${A.lines.map(l =>
+  $('sum').innerHTML = `<thead><tr><th><span class="sr">รายการ</span></th><th scope="col">Actual Baht</th><th scope="col">Actual%</th><th scope="col">Target</th></tr></thead><tbody>${A.lines.map(l =>
     `<tr class="${l.key}"><th scope="row">${ROW[l.key]}</th><td>${b2(l.baht)}</td><td><span class="${mark(l)}">${pc(l.pct)}</span></td><td>${l.target}%</td></tr>`).join('')}</tbody>`;
 }
 
@@ -678,7 +679,7 @@ $('pInputs').addEventListener('input', e => { // ช่องของวัน�
 $('pInputs').addEventListener('focusout', () => setTimeout(() => pairOf(rec()) && F && !$('ptop').hidden && planTop(rec(), pairOf(rec()))));
 $('pInputs').addEventListener('keydown', e => { if (e.key !== 'Enter' || !e.target.matches('input')) return; e.preventDefault(); e.target.blur(); });
 $('pMode').addEventListener('change', e => { pMode = e.target.value; pView = 'all'; planTurn(); });
-$('pWarn').addEventListener('click', e => { if (e.target.id !== 'pGo') return; pView = 'fix'; $('pq').value = ''; planTurn(); $('pItems').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('pWarn').addEventListener('click', e => { if (e.target.id !== 'pGo') return; pView = 'fix'; $('pq').value = ''; planTurn(); $('pItems').scrollIntoView({ behavior: glide(), block: 'start' }); });
 $('pView').addEventListener('click', e => { if (e.target.dataset.v) { pView = e.target.dataset.v; pick(e.target, () => { $('pq').value = ''; planTurn(); }); } });
 for (const id of ['pq', 'pSort']) $(id).addEventListener('input', () => { planPick(); planTable(); });
 $('pDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อเอาออก', () => { delete plans[cur]; savePlans(); notice(''); render(); scrollTo({ top: 0 }); }));
@@ -890,7 +891,7 @@ $('oSet').addEventListener('change', e => {
   }
   orderPage();
 });
-$('oCats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; oCat = b.dataset.c; const s = $('oCats'); s.scrollTo({ left: b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); pick(b, () => O && orderList()); });
+$('oCats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; oCat = b.dataset.c; const s = $('oCats'); s.scrollTo({ left: b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2, behavior: glide() }); pick(b, () => O && orderList()); });
 setInterval(() => { if (location.hash === '#order' && !document.hidden && O && !$('omain').hidden) { const a = ORDER.now(Date.now()); if (a.d !== O.at.d || O.cards.some(c => c.cut && O.at.t < c.cut && a.t >= c.cut)) orderPage(); } }, 20e3); // เลยเวลาตัดรอบแล้วเลื่อนไปรอบถัดไปเอง
 
 /* ---------- แท็บไฟล์ร้าน ---------- */
@@ -930,7 +931,7 @@ function shelfList() {
 }
 // ไฟล์ที่ไม่มีภาพหน้าปก ใช้ปกสำรองที่บอกชนิดไฟล์
 $('fList').addEventListener('error', e => { if (e.target.matches?.('.ph img')) e.target.remove(); }, true);
-$('fCats').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fCat = b.dataset.c; const s = $('fCats'); s.scrollTo({ left: b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); pick(b, shelfList); } });
+$('fCats').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { fCat = b.dataset.c; const s = $('fCats'); s.scrollTo({ left: b.offsetLeft - (s.clientWidth - b.offsetWidth) / 2, behavior: glide() }); pick(b, shelfList); } });
 $('fQ').addEventListener('input', shelfList);
 $('fGate').addEventListener('submit', async e => {
   e.preventDefault(); const el = $('fName'), b = $('fGo'), typed = el.value.trim(); if (b.disabled) return;
@@ -1010,7 +1011,7 @@ async function codeOk(p) {
   return btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: t(CODE.s), iterations: CODE.n }, k, 256)))) === CODE.h;
 }
 const pinErr = (t, wipe) => { $('pinE').textContent = t; if (wipe) { $('pin1').value = ''; $('pin1').focus(); } };
-const pinSee = on => { $('pin1').classList.toggle('see', on); $('pinEye').textContent = on ? 'ซ่อน' : 'แสดง'; $('pinEye').setAttribute('aria-pressed', on); };
+const pinSee = on => { $('pin1').classList.toggle('see', on); $('pinEye').textContent = on ? 'ซ่อน' : 'แสดง'; $('pinEye').setAttribute('aria-label', `${on ? 'ซ่อน' : 'แสดง'} รหัส`); };
 function pinAsk(then) { // then = สิ่งที่ทำต่อเมื่อรหัสถูก
   pinThen = then; $('pin1').value = ''; pinErr(''); pinSee(false); $('pinOk').disabled = false; $('pinOk').textContent = 'ปลดล็อก'; $('pin').showModal(); $('pin1').focus();
 }
@@ -1160,7 +1161,7 @@ $('sumPic').addEventListener('click', async () => {
   const r = rec(), b = $('sumPicT'), ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent); if ($('sumPic').disabled) return;
   $('sumPic').disabled = true; flash(b, 'กำลังสร้างรูป…');
   try {
-    const data = await SUMPIC.draw({ name: r.center || 'ตารางสรุป', when: span(r), note: isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : '', saleL: saleL(r), sale: A.sale ? b2(A.sale) : 'ยังไม่ใส่', cols: ['Actual Bath', 'Actual%', 'Target'],
+    const data = await SUMPIC.draw({ name: r.center || 'ตารางสรุป', when: span(r), note: isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : '', saleL: saleL(r), sale: A.sale ? b2(A.sale) : 'ยังไม่ใส่', cols: ['Actual Baht', 'Actual%', 'Target'],
       rows: A.lines.map(l => ({ name: ROW[l.key], baht: b2(l.baht), pct: pc(l.pct), target: l.target + '%', state: mark(l), main: l.key === 'total' })) });
     const name = `COG_${[r.center, r.start, r.end].filter(Boolean).join('_').replace(/[\\/:*?"<>|]+/g, ' ')}.png`, file = ios && new File([data], name, { type: 'image/png' });
     if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); flash(b, 'เรียบร้อย'); }

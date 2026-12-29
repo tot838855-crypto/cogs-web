@@ -11,7 +11,7 @@ const COGS_XLSX = (() => {
     ws.getCell('A2').font = { bold: true, size: 14 };
     ws.getCell('A3').value = 'Business Dates';
     ws.getCell('B3').value = rec.start ? [rec.start, rec.end].map(d => { const [y, m, x] = d.split('-').map(Number); return `${m}/${x}/${y}`; }).join(' - ') : rec.source;
-    const head = [...COGS.FIELDS.map(f => COGS.LABEL[f]), 'Var.Bath', 'Theo.Bath', 'Use.Bath', ...(a.days ? ['เฉลี่ยใช้/วัน', 'พอใช้อีก (วัน)'] : [])];
+    const head = [...COGS.FIELDS.map(f => COGS.LABEL[f]), 'Var.Baht', 'Theo.Baht', 'Use.Baht', ...(a.days ? ['เฉลี่ยใช้/วัน', 'พอใช้อีก (วัน)'] : [])];
     head.forEach((h, i) => {
       const c = ws.getCell(4, i + 1); c.value = h; c.alignment = { wrapText: true, vertical: 'middle' };
       c.fill = fill(i > 12 ? GREEN : GREY); c.font = { bold: true, color: { argb: i > 12 ? 'FFFFFFFF' : 'FF000000' } };
@@ -34,7 +34,7 @@ const COGS_XLSX = (() => {
     label('T5', 'Waste');
     const n = a.items.length + 5;
     put('U5', rec.waste != null ? rec.waste : { formula: `SUMPRODUCT(K6:K${n},D6:D${n})`, result: a.wasteAuto }, '#,##0.00');
-    label('T7', 'Actual Bath'); label('U7', ''); label('V7', 'Actual%'); label('W7', 'Target');
+    label('T7', 'Actual Baht'); label('U7', ''); label('V7', 'Actual%'); label('W7', 'Target');
     // Item ที่ตั้งแยกจากกลุ่ม: บวกหรือหักทีละแถวต่อท้ายสูตรของกลุ่ม
     const g4 = new Map(a.groups.map(g => [g.group, g]));
     const fix = (col, now, was) => a.items.map((it, k) => { const x = now(it), y = was(g4.get(it.group)); return x === y ? '' : `${x ? '+' : '-'}${col}${k + 6}`; }).join('');
