@@ -1,10 +1,7 @@
-/* ส่วนที่ CSS ทำเองไม่ได้ของกระจก: ขอบเจียของแผ่นหน้าแรก แผ่นที่ไหลตามปุ่มที่เลือก และจังหวะกดปุ่ม
+/* ส่วนที่ CSS ทำเองไม่ได้: พื้นที่ไหลตามปุ่มที่เลือก และจังหวะกดแล้วเด้ง
    ถ้าไฟล์นี้ไม่ทำงาน หน้าเว็บยังใช้ได้ครบ */
 {
   const fine = matchMedia('(hover:hover) and (pointer:fine)').matches;
-  // ขอบเจียที่หักภาพข้างหลัง ใช้เฉพาะแผ่นในหน้าแรกซึ่งไม่ต้องเลื่อน แผ่นอื่นใช้ขอบสว่างนิ่ง ๆ จาก CSS เพราะทำให้การเลื่อนหน้าช้าลงครึ่งหนึ่ง
-  if (fine) document.querySelectorAll('.card').forEach(e => { const b = document.createElement('span'); b.className = 'lens'; b.setAttribute('aria-hidden', 'true'); b.append(document.createElement('i')); e.append(b); });
-
   // แผ่นไหล: อ่านปุ่มที่เลือกจาก aria แล้วเลื่อนไปอยู่ใต้ปุ่มนั้น
   // ขอบหน้าไปก่อน ขอบหลังตามมา แผ่นจึงยืดแล้วหดเหมือนหยดน้ำ (เฉพาะตอนกดเลือก ไม่ใช่ตอนย่อขยายจอ)
   const still = matchMedia('(prefers-reduced-motion:reduce)');

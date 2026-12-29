@@ -258,9 +258,7 @@ function plate(svg, { food: f, paper: p, total: t }) {
   const q = c => svg.querySelector('.' + c), cut = v => Math.min(100, Math.max(0, v || 0));
   const a = cut(f.pct), b = cut(a + cut(p.pct)) - a, set = (c, from, len) => { const s = q(c).style; s.strokeDasharray = `${len} ${100 - len}`; s.strokeDashoffset = -from; s.opacity = len ? 1 : 0; };
   set('aFood', 0, a); set('aPaper', a, b);
-  const g = cut(t.target) * 3.6, low = g > 90 && g < 270, off = g + (low ? -15 : 15);
-  q('tick').setAttribute('transform', `rotate(${g})`);
-  q('tickT').setAttribute('transform', `rotate(${off}) translate(0 -202)${low ? ' rotate(180)' : ''} translate(0 6)`);
+  q('tick').setAttribute('transform', `rotate(${cut(t.target) * 3.6})`);
   q('tickT').textContent = `เป้า ${t.target}%`;
   q('plPct').textContent = t.pct == null ? '–' : pc(t.pct); q('plPct').setAttribute('class', 'plPct' + (t.pct == null ? '' : t.over ? ' over' : ' ok'));
   q('plSplit').style.display = t.pct == null ? 'none' : ''; q('plF').textContent = 'Food ' + sign(N0.format(f.pct || 0)) + '%'; q('plP').textContent = 'Paper ' + sign(N0.format(p.pct || 0)) + '%';
@@ -289,7 +287,7 @@ function summary(r) {
 const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? (shared ? 'ยังตรวจค่ากลางล่าสุดไม่ได้' : 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น') : ''].filter(Boolean).join(' · ');
 const useText = i => { // ส่วนต่างใช้ Variance Quantity ตัวเดียวกับที่คิดเป็นบาท
   const u = esc(i.unit.split('(')[0]), d = Math.abs(i.vari);
-  return `<bdi>ใช้จริง ${qty(i.actual)}</bdi> · <bdi>ระบบตัด ${qty(i.theo)} ${u}</bdi> · <strong class="${i.varB > 0 ? 'o' : 'u'}">${i.varB > 0 ? 'หายไป' : 'เกิน'} ${d < .01 ? +d.toPrecision(1) : qty(d)} ${u}</strong>`;
+  return `<bdi>ใช้จริง ${qty(i.actual)} ·</bdi> <bdi>ระบบตัด ${qty(i.theo)} ${u} ·</bdi> <strong class="${i.varB > 0 ? 'o' : 'u'}">${i.varB > 0 ? 'หายไป' : 'เกิน'} ${d < .01 ? +d.toPrecision(1) : qty(d)} ${u}</strong>`;
 };
 function tops() {
   const adjT = owned(A) ? `ปรับแต่ง (${owned(A)})` : 'ปรับแต่ง', shut = !free;
@@ -791,7 +789,7 @@ const oShown = r => r.order > 0 || r.own || r.typed || r.short;
 function orderCard(c) {
   const st = oState(), all = oAll.has(c.id), rows = c.rows.filter(r => all || oShown(r)), rest = c.rows.length - c.rows.filter(oShown).length, blind = c.rows.filter(r => !oShown(r) && !r.rate && !r.from).length, S = c.slot, today = S?.order === O.at.d, n = oN(c), edit = oEdit === c.id;
   return `<section class="glass band oc${today && n ? ' due' : ''}" data-r="${c.id}" aria-label="${esc(c.name)}">
-    <div class="ocH"><div><p>${esc(ORDER.CATS[c.cat])}</p><h2>${esc(c.name)}</h2></div>${S ? `<dl><div class="by"><dt>สั่งภายใน</dt><dd>${oRel(S.order)}${c.cut ? ` <b>${c.cut}</b>` : ''}</dd></div><div><dt>ของเข้า</dt><dd><select data-slot aria-label="ของเข้า ${esc(c.name)}">${c.slots.map(s => `<option value="${s.arrive}"${s === S ? ' selected' : ''}>${oDay(s.arrive)}${s.late ? ' (เลยเวลาแล้ว)' : ''}</option>`).join('')}</select></dd></div><div><dt>คุมถึง</dt><dd>${oDay(c.cover)}</dd></div></dl>` : '<p class="none">ยังไม่ได้ตั้งวันของเข้า</p>'}</div>
+    <div class="ocH"><div><h2>${esc(c.name)}</h2><p>${esc(ORDER.CATS[c.cat])}</p></div>${S ? `<dl><div class="by"><dt>สั่งภายใน</dt><dd>${oRel(S.order)}${c.cut ? ` <b>${c.cut}</b>` : ''}</dd></div><div><dt>ของเข้า</dt><dd><select data-slot aria-label="ของเข้า ${esc(c.name)}">${c.slots.map(s => `<option value="${s.arrive}"${s === S ? ' selected' : ''}>${oDay(s.arrive)}${s.late ? ' (เลยเวลาแล้ว)' : ''}</option>`).join('')}</select></dd></div><div><dt>คุมถึง</dt><dd>${oDay(c.cover)}</dd></div></dl>` : '<p class="none">ยังไม่ได้ตั้งวันของเข้า</p>'}</div>
     ${c.ask ? `<p class="ask">${esc(c.ask)} <span><button type="button" class="btn" data-yes>ถูกแล้ว</button> <button type="button" class="btn" data-edit>แก้รอบส่ง</button></span></p>` : ''}
     ${edit ? orderEdit(c) : ''}
     ${blind && !all ? `<p class="blind">รายงานไม่มียอดใช้ของ ${blind} รายการ จึงยังคิดให้ไม่ได้ กดดูทั้งหมด แล้วใส่ยอดที่นับได้ในช่องเหลือ</p>` : ''}
