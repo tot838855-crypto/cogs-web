@@ -170,12 +170,12 @@ main{display:grid;gap:22px;padding-block:22px}
 .sumT{grid-area:t}#sum{grid-area:s}#sumPic{grid-area:b;justify-self:start;gap:10px;min-height:48px;padding-inline:20px 24px;border-radius:24px;}.sum .btn{border-color:#ffffff4d;background:none;box-shadow:none}.sum .btn:hover{background:#ffffff14}
 #sumPic svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .sum p{margin:0;color:var(--soft)}.sum .sale{margin-top:clamp(18px,3vw,40px);font-size:18px}.sale b{display:block;color:var(--ink);font:600 clamp(36px,4.2vw,56px)/1.2 var(--head)}
-/* เรียบ: ไม่มีกล่องซ้อน เงา หรือไล่แสง ใช้เส้นบาง ระยะห่าง และสีทองที่แถว Cog */
+/* แบนเรียบ มีกรอบ: กรอบนอกสีทอง เส้นแบ่งช่องบาง ไม่มีเงาหรือไล่แสง */
 .sum{background:#06180f;box-shadow:none;text-shadow:none}.sum::after{padding:1px;background:#ffffff24}
-:is(#sum,#psum){--gold:#ffd792;font-size:19px;border-collapse:collapse}
-:is(#sum,#psum) :is(th,td){padding:15px 0 15px 16px;color:var(--ink);border:0;vertical-align:middle;background:none}:is(#sum,#psum) :is(th,td):first-child{padding-left:0}:is(#sum,#psum) tbody tr{border-top:1px solid #ffffff1c}
-:is(#sum,#psum) thead th{padding-block:0 12px;font-size:16px;font-weight:500;color:#c3d3cb}:is(#sum,#psum) tbody th{text-align:left;font:500 18px/1.4 var(--head)}:is(#sum,#psum) td{font-weight:500}:is(#sum,#psum) td:last-child{color:#c3d3cb}
-:is(#sum,#psum) .total,:is(#sum,#psum) .total+tr{border-top-color:#ffd79280}:is(#sum,#psum) .total :is(th,td){color:var(--gold);font-weight:600}
+:is(#sum,#psum){--gold:#ffd792;--line:#ffffff3d;font-size:19px;border-collapse:separate;border-spacing:0;border:1.5px solid #ffd792b3;border-radius:16px;overflow:hidden}
+:is(#sum,#psum) :is(th,td){padding:14px 18px;color:var(--ink);border:solid var(--line);border-width:1px 0 0 1px;vertical-align:middle;background:none}:is(#sum,#psum) tr>:first-child{border-left:0}:is(#sum,#psum) thead th{border-top:0}
+:is(#sum,#psum) thead th{padding-block:11px;font-size:16px;font-weight:600;background:#12382a}:is(#sum,#psum) tbody th{text-align:left;font:500 18px/1.4 var(--head)}:is(#sum,#psum) td{font-weight:500}:is(#sum,#psum) td:last-child{color:#d5e2db}
+:is(#sum,#psum) .total :is(th,td){color:var(--gold);font-weight:600;background:#3a3112;border-top-color:#ffd792b3}:is(#sum,#psum) .total+tr>*{border-top-color:#ffd792b3}
 #sum td .over{color:#ff9f88;font-weight:600}#sum td .ok{color:#86e0ae;font-weight:600}
 #psum small{display:block;font-size:15px;font-weight:500;color:#c3d3cb}.wide{grid-template-columns:minmax(200px,1fr) minmax(0,760px)}
 
@@ -302,10 +302,10 @@ table#plist th{padding:12px 10px;vertical-align:middle;line-height:1.25}table#pl
   .bar{gap:8px;padding:7px 8px 7px 14px}.bar .btn{padding-inline:16px}.pick{flex:1 1 0}.pick select{max-width:none;padding-inline:14px 12px;gap:6px}.bar:has(.pick:not([hidden])) :is(strong,.grow){display:none}
   main{gap:14px;padding-block:14px}.heroGrid{gap:14px;padding-block:14px}
   .tall{margin-inline:-8px;max-height:70vh}
-  table#psum :is(th,td){padding-block:9px;font-size:14px}table#psum small{font-size:12px}.inputs input{font-size:18px;padding-inline:10px}
+  table#psum :is(th,td){padding:9px 7px;font-size:14px}table#psum small{font-size:12px}.inputs input{font-size:18px;padding-inline:10px}
   #pMode{width:100%}.warn{flex-wrap:wrap;padding:14px 18px;margin-bottom:14px}table#plist th.nm{padding-left:10px}#pView{flex:1 1 100%}
   .dish text{font-size:21px}.dish .tickT{font-size:19px}
-  :is(#sum,#psum){font-size:16px}:is(#sum,#psum) :is(th,td){padding:13px 0 13px 8px}:is(#sum,#psum) thead th{padding-block:0 9px;font-size:14px}:is(#sum,#psum) tbody th{font-size:16px}
+  :is(#sum,#psum){font-size:16px}:is(#sum,#psum){border-radius:13px}:is(#sum,#psum) :is(th,td){padding:12px 8px}:is(#sum,#psum) thead th{padding-block:9px;font-size:14px}:is(#sum,#psum) tbody th{font-size:15.5px}
   #checks summary{gap:12px;font-size:17px}#checks summary b{font-size:36px}
   .stack{font-size:15px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:9em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:8.5em;margin-inline-start:-9em;color:var(--soft);font-weight:500}.stack td:empty{display:none}
   #compare tr.on{background:#ffffff17;border-radius:18px;padding-inline:14px}#compare tr.on td{background:none}#compare td{padding-block:3px}.mini{margin-left:0}
@@ -313,8 +313,9 @@ table#plist th{padding:12px 10px;vertical-align:middle;line-height:1.25}table#pl
   #rank,#scope{flex:1 1 100%}.seg button{flex:1;padding-inline:6px;white-space:nowrap}
   .tools input{flex:1 1 100%}.tools select,.tools .btn{flex:1 1 40%;justify-content:center}
   :is(#list,#plist) .nm{min-width:136px;max-width:136px;padding-left:10px;padding-right:6px}:is(#list,#plist) th.nm button{padding-left:10px}:is(#list,#plist) th.d,:is(#list,#plist) th.dl{min-width:0}:is(#list,#plist) th.d button,:is(#list,#plist) td.d{padding-inline:6px}}
-@media(max-width:380px){table#sum,table#sum tbody th{font-size:14.5px}table#sum thead th{font-size:13px}table#psum :is(th,td){padding-left:6px;font-size:13px}table#psum :is(th,td):first-child{padding-left:0}}
-@media(max-width:340px){table#sum,table#sum tbody th{font-size:13.5px}table#sum thead th{font-size:12px}table#sum :is(th,td):not(:first-child){padding-left:5px}}
+@media(max-width:430px){table#sum :is(th,td){padding-inline:6px}table#sum,table#sum tbody th{font-size:15px}table#sum thead th{font-size:13.5px}}
+@media(max-width:380px){table#sum,table#sum tbody th{font-size:14px}table#sum thead th{font-size:12.5px}table:is(#sum,#psum) :is(th,td){padding-inline:5px}table#psum :is(th,td){font-size:13px}}
+@media(max-width:340px){table#sum,table#sum tbody th{font-size:12.5px}table#sum thead th{font-size:11.5px}table:is(#sum,#psum) :is(th,td){padding-inline:4px}}
 /* ผู้ที่ตั้งเครื่องให้ลดความโปร่งใส หรือเบราว์เซอร์ที่เบลอภาพข้างหลังไม่ได้ ใช้แผ่นทึบ */
 @media(prefers-reduced-transparency:reduce){:root{--tint:#081a14f7}.card,.say{--tint:#081a14f7}.bar::before{--tint:#081a14}.field,#notice{--tint:#3a2404}.tabs{background:#081a14!important}.lens{display:none}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.bar::before{--tint:#081a14f2}}

@@ -1,7 +1,8 @@
 // วาดตารางสรุปเป็นรูป PNG ความละเอียดสูง วาดใหม่ทั้งภาพ ไม่ได้จับหน้าจอ จึงคมเท่ากันทุกเครื่อง
 const SUMPIC = (() => {
-  const W = 1080, X = 2, M = 84, HEAD = '"Prompt","IBM Plex Sans Thai","Noto Sans Thai",Tahoma,sans-serif', BODY = '"IBM Plex Sans Thai","Noto Sans Thai",Tahoma,sans-serif';
+  const W = 1080, X = 2, M = 60, HEAD = '"Prompt","IBM Plex Sans Thai","Noto Sans Thai",Tahoma,sans-serif', BODY = '"IBM Plex Sans Thai","Noto Sans Thai",Tahoma,sans-serif';
   const font = (w, s, f) => `${w} ${s}px ${f}`;
+  function frame(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
   // ย่อตัวหนังสือจนพอดีความกว้าง ชื่อร้านยาวแค่ไหนก็ไม่ล้น
   function fit(g, t, w, s, max, f) { do g.font = font(w, s, f); while (g.measureText(t).width > max && --s > 20); return g.font; }
   async function ready(words) {
@@ -11,22 +12,29 @@ const SUMPIC = (() => {
   /* d = {name, when, note, saleL, sale, cols: [หัวตาราง 3 ช่อง], rows: [{name, baht, pct, target, state: 'over' | 'ok' | '', main}]} */
   async function draw(d) {
     await ready([d.name, d.when, d.note, d.saleL, d.sale, ...d.cols, ...d.rows.map(r => r.name)].join(' ') + ' 0123456789.,%–-');
-    const ROW = 108, top = d.note ? 520 : 474, H = top + ROW * d.rows.length + M - 14, R = W - M, c = document.createElement('canvas'); c.width = W * X; c.height = H * X;
+    const ROW = 104, TH = 76, top = d.note ? 466 : 420, H = top + TH + ROW * d.rows.length + 64, R = W - M, c = document.createElement('canvas'); c.width = W * X; c.height = H * X;
     const g = c.getContext('2d'); g.scale(X, X); g.textBaseline = 'alphabetic';
-    const text = (t, x, y, f, color, right) => { g.font = f; g.fillStyle = color; g.textAlign = right ? 'right' : 'left'; g.fillText(t, x, y); }, line = (y, color) => { g.fillStyle = color; g.fillRect(M, y, R - M, 1.5); };
+    const text = (t, x, y, f, color, right) => { g.font = f; g.fillStyle = color; g.textAlign = right ? 'right' : 'left'; g.fillText(t, x, y); };
     const wide = (f, a) => { g.font = f; return Math.max(...a.map(t => g.measureText(t).width)); }, INK = '#fff', SOFT = '#c3d3cb', GOLD = '#ffd792';
-    // พื้นเรียบสีเดียว ไม่มีกล่อง เงา หรือไล่แสง
     g.fillStyle = '#06180f'; g.fillRect(0, 0, W, H);
-    text(d.name, M, 140, fit(g, d.name, 600, 52, R - M, HEAD), INK); text(d.when, M, 194, font(500, 33, BODY), SOFT);
-    if (d.note) text(d.note, M, 240, fit(g, d.note, 500, 30, R - M, BODY), GOLD);
-    text(d.saleL, M, top - 186, font(500, 31, BODY), SOFT); text(d.sale, M, top - 100, fit(g, d.sale, 600, 84, R - M, HEAD), INK);
-    // ตำแหน่งคอลัมน์ตามตัวเลขที่ยาวสุด
-    const B = font(500, 38, BODY), S = font(600, 38, BODY), T = font(500, 29, BODY), c2 = R - Math.max(wide(B, d.rows.map(r => r.target)), wide(T, [d.cols[2]])) - 58, c1 = c2 - Math.max(wide(S, d.rows.map(r => r.pct)), wide(T, [d.cols[1]])) - 58;
-    d.cols.forEach((t, i) => text(t, [c1, c2, R][i], top - 24, T, SOFT, true));
+    text(d.name, M, 126, fit(g, d.name, 600, 52, R - M, HEAD), INK); text(d.when, M, 180, font(500, 33, BODY), SOFT);
+    if (d.note) text(d.note, M, 226, fit(g, d.note, 500, 30, R - M, BODY), GOLD);
+    text(d.saleL, M, top - 134, font(500, 31, BODY), SOFT); text(d.sale, M, top - 46, fit(g, d.sale, 600, 84, R - M, HEAD), INK);
+    // ความกว้างช่องตามตัวเลขที่ยาวสุด ที่เหลือแบ่งเฉลี่ยให้ทุกช่อง
+    const B = font(500, 37, BODY), S = font(600, 37, BODY), T = font(600, 28, BODY), P = 24, x = 56, w = W - x * 2, h = TH + ROW * d.rows.length;
+    const min = [wide(font(600, 36, HEAD), d.rows.map(r => r.name)), ...['baht', 'pct', 'target'].map((k, i) => Math.max(wide(S, d.rows.map(r => r[k])), wide(T, [d.cols[i]])))].map(v => v + P * 2);
+    const room = Math.max(0, w - min.reduce((t, v) => t + v, 0)), e = []; min.reduce((t, v, i) => e[i] = t + v + room * [.4, .3, .15, .15][i], x); // ขอบขวาของแต่ละช่อง
+    // กรอบแบน: หัวตารางกับแถว Cog เป็นแถบสี เส้นแบ่งช่องบาง กรอบนอกสีทอง
+    frame(g, x, top, w, h, 26); g.save(); g.clip(); g.fillStyle = '#12382a'; g.fillRect(x, top, w, TH);
+    d.rows.forEach((r, i) => { if (r.main) { g.fillStyle = '#3a3112'; g.fillRect(x, top + TH + ROW * i, w, ROW); } });
+    d.rows.forEach((r, i) => { g.fillStyle = r.main || d.rows[i - 1]?.main ? '#ffd792b3' : '#ffffff3d'; g.fillRect(x, top + TH + ROW * i - 1, w, 2); });
+    g.fillStyle = '#ffffff3d'; for (const v of e.slice(0, 3)) g.fillRect(v - 1, top, 2, h); g.restore();
+    frame(g, x, top, w, h, 26); g.lineWidth = 3; g.strokeStyle = '#d9b77c'; g.stroke();
+    d.cols.forEach((t, i) => text(t, e[i + 1] - P, top + TH / 2 + 10, T, INK, true));
     d.rows.forEach((r, i) => {
-      const y = top + ROW * i, b = y + ROW / 2 + 13; line(y, r.main || d.rows[i - 1]?.main ? '#ffd79299' : '#ffffff26');
-      text(r.name, M, b, font(r.main ? 600 : 500, 37, HEAD), r.main ? GOLD : INK); text(r.baht, c1, b, r.main ? S : B, r.main ? GOLD : INK, true);
-      text(r.pct, c2, b, r.state ? S : B, { over: '#ff9f88', ok: '#86e0ae' }[r.state] || INK, true); text(r.target, R, b, r.main ? S : B, r.main ? GOLD : SOFT, true);
+      const b = top + TH + ROW * i + ROW / 2 + 13, c = r.main ? GOLD : INK, f = r.main ? S : B;
+      text(r.name, x + P, b, font(r.main ? 600 : 500, 36, HEAD), c); text(r.baht, e[1] - P, b, f, c, true);
+      text(r.pct, e[2] - P, b, r.state ? S : B, { over: '#ff9f88', ok: '#86e0ae' }[r.state] || INK, true); text(r.target, e[3] - P, b, f, r.main ? GOLD : '#d5e2db', true);
     });
     return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png'));
   }
