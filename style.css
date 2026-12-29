@@ -164,11 +164,16 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;l
 .two h3{margin-bottom:10px;font-size:20px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}.two h3 span+span{font-size:24px;white-space:nowrap;text-align:right}
 .two .sub{margin:0 0 12px;color:var(--soft);font-size:16px}.two ol{list-style:none;margin:0;padding:0}
 /* เส้นใต้แถวบอกว่าเงินมากแค่ไหนเทียบกับอันดับแรก */
-.it{position:relative;display:grid;grid-template-columns:2.1em minmax(0,1fr) auto;gap:0 10px;margin:0 -12px 4px;padding:12px 12px 11px;border-radius:var(--r2)}
-.it>i{position:absolute;inset:auto 12px 0;height:3px;border-radius:2px;background:var(--rule)}.it s{position:absolute;inset:0 auto 0 0;border-radius:2px;background:var(--overBar)}.it .u>s{background:var(--underBar)}
+.it{position:relative;display:grid;grid-template-columns:2.1em minmax(0,1fr) auto;gap:0 10px;margin:0 -12px;padding:12px 12px 16px;border-radius:var(--r2)}
+.it>i{position:absolute;inset:auto 12px 5px;height:3px;border-radius:2px;background:var(--rule)}.it s{position:absolute;inset:0 auto 0 0;border-radius:2px;background:var(--overBar)}.it .u>s{background:var(--underBar)}
 .it span{overflow-wrap:anywhere;font-weight:500}.it small{color:var(--soft);font-size:15px;grid-column:2}.it strong{font-weight:600}.it :is(bdi,strong){white-space:nowrap}.it b{font-size:18px;text-align:right}
 .it .pct{grid-column:3;text-align:right;font-size:16px;font-weight:600;white-space:nowrap}.two h3 small{display:block;font:600 16px/1.4 "IBM Plex Sans Thai","Noto Sans Thai",sans-serif;text-align:right}
-.it em{font:500 18px/1.55 var(--head);color:var(--soft)}.it small{grid-row:2}.it .pct{grid-row:2}.dense .it{padding-block:8px 9px}
+.it em{font:500 18px/1.55 var(--head);color:var(--soft)}.it small{grid-row:2}.it .pct{grid-row:2}.dense .it{padding-block:8px 14px}
+/* สามอันดับแรกของของหาย = ตัวที่ต้องไปตามก่อน: เลขใหญ่ ชื่อหนา เส้นหนา
+   เลขที่ใหญ่ขึ้นกินที่เฉพาะบรรทัดชื่อ บรรทัดรายละเอียดกว้างเท่าเดิม และสองฝั่งสูงเท่ากัน */
+.it:nth-child(-n+3){padding-bottom:20px}.dense .it:nth-child(-n+3){padding-bottom:18px}
+#tops>div:first-child .it:nth-child(-n+3) em{font-size:22px;line-height:28.8px;font-weight:600;color:var(--over)}#tops>div:first-child .it:nth-child(-n+3) b{font-size:23px;line-height:28.8px;margin-left:-18px}
+#tops>div:first-child .it:nth-child(-n+3)>span:not(.pct){font-weight:600;padding-right:18px}#tops>div:first-child .it:nth-child(-n+3) :is(i,s){height:6px;border-radius:3px}
 .o{color:var(--over)}.u{color:var(--under)}td.o,td.u,.it b{font-weight:600}
 .none{color:var(--soft)}
 
