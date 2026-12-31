@@ -39,7 +39,8 @@ const FORMPAGE = (() => {
   /* ---------- ข้อมูลที่กรอก ---------- */
   // เติมสาขา หน่วยงาน ชื่อผู้เบิก ที่เคยพิมพ์ไว้ลงช่องที่ยังว่าง (ช่องรหัสของใบเบิกเงินสดย่อยมีแค่ 3 หลัก)
   const numbered = k => FILED.includes(k) && k !== 'prq';
-  const recall = (k, s) => { for (const [n] of KINDS[k].fields) if (COMMON.includes(n) && !s.f[n] && kept.me[n] && !(k === 'cash' && n === 'code' && kept.me[n].length > 3)) s.f[n] = kept.me[n]; };
+  const DEPT = 'ปฏิบัติการ', known = n => kept.me[n] ?? (n === 'dept' ? DEPT : ''); // ร้านเบิกในนามหน่วยงานปฏิบัติการ แก้ได้
+  const recall = (k, s) => { for (const [n] of KINDS[k].fields) if (COMMON.includes(n) && !s.f[n] && known(n) && !(k === 'cash' && n === 'code' && known(n).length > 3)) s.f[n] = known(n); };
   const fresh = (k, after) => { const s = { f: { date: today() }, on: {}, rows: [{}] }; recall(k, s); if (k === 'ctrl') s.rows = []; if (numbered(k)) s.auto = s.f.no = FORMS.nextNo(after || lastNo()); return s; };
   const slips = () => { if (editing) return editing; const a = kept.d[kind] ??= [fresh(kind)]; if (!a[0]) a[0] = fresh(kind); return a; };
   const slip = () => slips()[side] ??= fresh(kind, slips()[0].f.no);
@@ -59,7 +60,7 @@ const FORMPAGE = (() => {
   }
 
   // PRQ ที่ต่อจากใบคุม: วันที่ งวด และยอดมาจากใบคุมเสมอ ช่องอื่นพิมพ์ในหน้าใบคุม เก็บใน kept.q เพราะผู้รับเงินใช้ซ้ำทุกงวด
-  const asked = () => { const q = kept.q || {}; return { ...q, pay: q.pay ?? '', br: q.br ?? ctrl().f.branch ?? '', s1: q.s1 ?? kept.me.name ?? '', dept: q.dept ?? kept.me.dept ?? '' }; };
+  const asked = () => { const q = kept.q || {}; return { ...q, pay: q.pay ?? '', br: q.br ?? ctrl().f.branch ?? '', s1: q.s1 ?? kept.me.name ?? '', dept: q.dept ?? (kept.me.dept || DEPT) }; };
   function prq() {
     const sum = sumAll(), q = asked(), d = ctrl().f.date; if (!sum) return null;
     return { f: { ...q, date: d, s1d: q.s1.trim() ? d : '' }, on: {}, rows: [{ t: q.t?.trim() || `ชำระค่าเงินสดย่อย ${FORMS.dmy(d) && `งวดวันที่ ${FORMS.dmy(d)}`}`, br: q.br, a: show(sum) }] };
