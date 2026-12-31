@@ -7,7 +7,8 @@ const FORMS = (() => {
   const thai = s => String(s ?? '').replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0xe50);
   const money = s => { const t = thai(s).replace(/[,\s฿]/g, ''); return /^(\d+\.?\d*|\.\d+)$/.test(t) && t.length < 14 ? Math.round(+(t + 'e2')) : null; };
   const split = c => [Math.floor(Math.abs(c) / 100).toLocaleString('en-US').replace(/^/, c < 0 ? '-' : ''), String(Math.abs(c) % 100).padStart(2, '0')];
-  const show = c => c == null ? '' : split(c).join('.');
+  // ยอดที่ไม่มีเศษสตางค์ไม่ใส่ .00
+  const show = c => c == null ? '' : split(c).slice(0, c % 100 ? 2 : 1).join('.');
   const DIGIT = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'], PLACE = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน'];
   function read(n) {
     if (n >= 1e6) return read(Math.floor(n / 1e6)) + 'ล้าน' + (n % 1e6 ? read6(n % 1e6, true) : '');
@@ -31,12 +32,12 @@ const FORMS = (() => {
   const HEAD = [['code', 'รหัสสถานที่', 'text', [2, 3]], ['no', 'เลขที่', 'text', [2, 3]], ['date', 'วันที่', 'date', [2, 6]], ['branch', 'บริษัท / สาขา', 'text', 3], ['dept', 'หน่วยงาน', 'text', 3], ['name', 'ชื่อผู้เบิก', 'text', 6]];
   const ACC = [['gl', 'บัญชีใหญ่', 'text', 2], ['sub', 'บัญชีย่อย', 'text', 2], ['ref', 'อ้างถึง', 'text', 2]];
   const RIDES = [
-    ['รถยนต์ เบนซิน', [['b1', 'ไม่เกิน 1200cc', 1525, 400], ['b2', '1200cc', 1800, 400], ['b3', '1500cc', 1981, 400], ['b4', '1600cc', 2168, 400], ['b5', '1800cc', 1525, 466], ['b6', '2000cc', 1800, 466], ['b7', '2200cc', 1981, 466], ['b8', '2400cc', 2168, 469], ['b9', 'เกินกว่า 2400cc', 1525, 531], ['b0', 'อื่น ๆ', 1829, 531, 2094, 560, 262]]],
-    ['รถยนต์ ดีเซล', [['d1', 'รถเก๋ง', 1525, 666], ['d2', 'รถกระบะ', 1763, 666], ['d3', 'รถตู้', 2021, 666], ['d0', 'อื่น ๆ', 1525, 728, 1798, 757, 328]]],
+    ['รถยนต์ เบนซิน', [['b1', 'ไม่เกิน 1200cc', 1525, 400], ['b2', '1200cc', 1800, 400], ['b3', '1500cc', 1981, 400], ['b4', '1600cc', 2168, 400], ['b5', '1800cc', 1525, 466], ['b6', '2000cc', 1800, 466], ['b7', '2200cc', 1981, 466], ['b8', '2400cc', 2168, 469], ['b9', 'เกินกว่า 2400cc', 1525, 531], ['b0', 'อื่น ๆ', 1829, 531, 2221, 560, 262]]],
+    ['รถยนต์ ดีเซล', [['d1', 'รถเก๋ง', 1525, 666], ['d2', 'รถกระบะ', 1763, 666], ['d3', 'รถตู้', 2021, 666], ['d0', 'อื่น ๆ', 1525, 728, 1960, 757, 328]]],
     ['รถยนต์ LPG/NGV', [['g1', 'LPG', 1775, 863], ['g2', 'NGV', 1990, 863]]],
     ['รถจักรยานยนต์ 2 จังหวะ', [['m1', 'ไม่เกิน 120cc', 1807, 994], ['m2', '120cc', 2053, 994], ['m3', '150cc', 2221, 994], ['m4', 'เกิน 150cc', 1807, 1056]]],
-    ['รถจักรยานยนต์ 4 จังหวะ', [['n1', 'ไม่เกิน 125cc', 1807, 1125], ['n2', '125cc', 2053, 1125], ['n3', 'เกิน 125cc', 2199, 1125], ['n0', 'อื่น ๆ', 1807, 1188, 2068, 1215, 222]]],
-    ['อื่น ๆ', [['e1', 'รถยนต์ไฟฟ้าส่วนบุคคล', 1516, 1253], ['e2', 'รถไฟฟ้า (BTS/MRT)', 1978, 1256], ['e3', 'รถไฟโดยสาร', 1516, 1322], ['e4', 'เรือโดยสาร', 1857, 1322], ['e0', 'อื่น ๆ', 1516, 1388, 1798, 1412, 370]]]];
+    ['รถจักรยานยนต์ 4 จังหวะ', [['n1', 'ไม่เกิน 125cc', 1807, 1125], ['n2', '125cc', 2053, 1125], ['n3', 'เกิน 125cc', 2199, 1125], ['n0', 'อื่น ๆ', 1807, 1188, 2175, 1215, 222]]],
+    ['อื่น ๆ', [['e1', 'รถยนต์ไฟฟ้าส่วนบุคคล', 1516, 1253], ['e2', 'รถไฟฟ้า (BTS/MRT)', 1978, 1256], ['e3', 'รถไฟโดยสาร', 1516, 1322], ['e4', 'เรือโดยสาร', 1857, 1322], ['e0', 'อื่น ๆ', 1516, 1388, 1980, 1412, 370]]]];
   // [ชื่อ, ป้าย, กล่อง x, y, ช่องเขียน x, y, กว้าง] ใส่จำนวนฉบับ = ติ๊กให้เอง
   const PAPERS = [['po', 'ใบสั่งซื้อ', 306, 1271, 458, 1297, 42], ['inv', 'ใบส่งของ/ใบกำกับภาษี', 802, 1264, 1077, 1297, 52], ['rc', 'ใบเสร็จรับเงิน', 304, 1343, 502, 1386, 38], ['oth', 'อื่น ๆ', 806, 1358, 992, 1385, 180]];
   const KINDS = {
@@ -50,53 +51,54 @@ const FORMS = (() => {
   const total = (kind, s) => filled(kind, s).reduce((t, r) => t + (money(r.a) || 0), 0);
 
   /* ---------- วางตัวหนังสือ ----------
-     คืนรายการ { t, x, y (เส้นฐาน), w (กว้างสุด), s (ขนาด), a: 'l' | 'c' | 'r', h (สูงของช่อง ถ้าขึ้นสองบรรทัดได้) } หรือ { tick: [x, y, ขนาด] } */
+     คืนรายการ { t, x (กลางช่อง), y (เส้นฐาน), w (กว้างสุด), s (ขนาด), h (สูงของช่อง ถ้าขึ้นสองบรรทัดได้) } หรือ { tick: [x, y, ขนาด] } */
   function ops(kind, slips) {
     const o = [];
     slips.forEach((s, side) => {
       if (!s) return;
       const f = s.f || {}, on = s.on || {}, dy = side ? KINDS[kind].two : 0, rows = filled(kind, s).slice(0, KINDS[kind].max), sum = total(kind, s);
-      const put = (t, x, y, w, z = 46, a = 'l', h) => { t = String(t ?? '').trim(); if (t) o.push({ t, x, y: y + dy, w, s: z, a, ...(h && { h }) }); };
+      // ทุกข้อความอยู่กึ่งกลางช่อง x คือกลางช่องหรือกลางเส้นประ
+      const put = (t, x, y, w, z = 46, h) => { t = String(t ?? '').trim(); if (t) o.push({ t, x, y: y + dy, w, s: z, ...(h && { h }) }); };
       const mid = (a, b, z) => (a + b) / 2 + z * .32, tick = (x, y, z = 42) => o.push({ tick: [x, y + dy, z] });
-      const boxes = (t, xs, y, z = 56) => [...String(t ?? '')].slice(0, xs.length).forEach((c, i) => put(c, xs[i], y, 60, z, 'c'));
-      const cash = (c, r, m, y, z = 46) => { if (c == null) return; const [b, st] = split(c); put(b, r, y, 380, z, 'r'); put(st, m, y, 90, z, 'c'); };
-      const name = (t, x, y, w) => t?.trim() && put(`( ${t.trim()} )`, x, y, w, 40, 'c'), date = day(f.date), six = date ? date.d + date.m + date.y.slice(2) : '';
+      const boxes = (t, xs, y, z = 56) => [...String(t ?? '')].slice(0, xs.length).forEach((c, i) => put(c, xs[i], y, 60, z));
+      const cash = (c, b, w, m, y, z = 46) => { if (c == null) return; const p = split(c); put(p[0], b, y, w, z); if (c % 100) put(p[1], m, y, 90, z); };
+      const name = (t, x, y, w) => t?.trim() && put(`( ${t.trim()} )`, x, y, w, 40), date = day(f.date), six = date ? date.d + date.m + date.y.slice(2) : '';
       if (kind === 'cash') {
-        boxes(thai(f.code).replace(/\s/g, ''), [476, 549, 623], 461); put(f.no, 1822, 448, 410); boxes(six, [1889, 1951, 2014, 2076, 2138, 2200], 545);
-        put(f.branch, 455, 558, 1020); put(f.dept, 455, 641, 1020); put(f.name, 455, 738, 1020);
+        boxes(thai(f.code).replace(/\s/g, ''), [476, 549, 623], 464); put(f.no, 2029, 448, 410); boxes(six, [1889, 1951, 2014, 2076, 2138, 2200], 547);
+        put(f.branch, 965, 558, 1020); put(f.dept, 965, 641, 1020); put(f.name, 965, 738, 1020);
         const Y = [1000, 1071, 1143, 1214, 1285, 1357, 1428];
-        rows.forEach((r, i) => { const y = mid(Y[i], Y[i + 1], 40) + 4, h = Y[i + 1] - Y[i]; put(i + 1, 294, y, 200, 40, 'c'); put(r.t, 458, y, 630, 40, 'l', h); put(r.gl, 1198, y, 176, 40, 'c'); put(r.sub, 1391, y, 176, 40, 'c'); put(r.ref, 1607, y, 222, 40, 'c'); cash(money(r.a), 2212, 2294, y, 42); });
-        if (sum) { put(`( ${words(sum)} )`, 938, mid(1428, 1521, 44), 1530, 44, 'c'); cash(sum, 2212, 2294, mid(1428, 1521, 48), 48); }
+        rows.forEach((r, i) => { const y = mid(Y[i], Y[i + 1], 40) + 4, h = Y[i + 1] - Y[i]; put(i + 1, 294, y, 200, 40); put(r.t, 770, y, 630, 40, h); put(r.gl, 1198, y, 176, 40); put(r.sub, 1391, y, 176, 40); put(r.ref, 1607, y, 222, 40); cash(money(r.a), 1979, 470, 2294, y, 42); });
+        if (sum) { put(`( ${words(sum)} )`, 938, mid(1428, 1521, 44), 1530, 44); cash(sum, 1979, 470, 2294, mid(1428, 1521, 48), 48); }
         name(f.s1, 404, 1705, 480); name(f.s2, 977, 1705, 600); name(f.s3, 1511, 1705, 410); name(f.s4, 2041, 1705, 600);
       }
       if (kind === 'ride') {
-        put(f.code, 292, 281, 580); put(f.no, 1050, 288, 350); boxes(six, [1077, 1139, 1204, 1270, 1336, 1405], 411, 52);
-        put(f.branch, 336, 371, 530); put(f.dept, 260, 456, 605); put(f.name, 232, 543, 625); put(f.from, 608, 630, 745); put(f.to, 464, 750, 425); put(f.km, 1280, 750, 200, 46, 'c');
+        put(f.code, 579, 281, 580); put(f.no, 1225, 288, 350); boxes(six, [1077, 1139, 1204, 1270, 1336, 1405], 411, 52);
+        put(f.branch, 596, 371, 530); put(f.dept, 558, 456, 605); put(f.name, 540, 543, 625); put(f.from, 975, 630, 745); put(f.to, 678, 750, 425); put(f.km, 1280, 750, 200, 46);
         const Y = [976, 1090, 1211, 1328];
-        rows.forEach((r, i) => { const y = mid(Y[i], Y[i + 1], 46), h = Y[i + 1] - Y[i]; put(i + 1, 134, y, 100, 46, 'c'); put(r.t, 212, y, 790, 46, 'l', h); cash(money(r.a), 1326, 1401, y); });
-        if (sum) cash(sum, 1326, 1401, mid(1328, 1449, 48), 48);
+        rows.forEach((r, i) => { const y = mid(Y[i], Y[i + 1], 46), h = Y[i + 1] - Y[i]; put(i + 1, 134, y, 100, 46); put(r.t, 605, y, 790, 46, h); cash(money(r.a), 1179, 300, 1401, y); });
+        if (sum) cash(sum, 1179, 300, 1401, mid(1328, 1449, 48), 48);
         for (const [, list] of RIDES) for (const [k, , x, y, tx, ty, w] of list) if (on[k]) { tick(x, y); if (tx) put(f['x' + k], tx, ty, w, 38); }
         name(f.s1, 364, 1630, 560); name(f.s2, 957, 1630, 560); name(f.s3, 1545, 1630, 550); name(f.s4, 2125, 1630, 550);
       }
       if (kind === 'ctrl') {
-        put(f.branch, 912, 698, 545); put(date?.long, 1812, 698, 600);
+        put(f.branch, 1181, 698, 545); put(date?.long, 2122, 698, 600);
         const open = money(f.open), y0 = i => 896 + i * 64.03; let left = open;
         rows.forEach((r, i) => {
-          const y = mid(y0(i), y0(i + 1), 36) + 3, c = money(r.a); put(i + 1, 160, y, 120, 36, 'c'); put(day(r.d)?.short, 365, y, 260, 36, 'c'); put(r.t, 518, y, 688, 36, 'l', 64);
-          put(r.gl, 1296, y, 144, 36, 'c'); put(r.sub, 1452, y, 146, 36, 'c'); put(r.ref, 1610, y, 146, 36, 'c'); cash(c, 1945, 2012, y, 38);
-          if (open != null && c != null) { left -= c; cash(left, 2322, 2388, y, 38); }
+          const y = mid(y0(i), y0(i + 1), 36) + 3, c = money(r.a); put(i + 1, 160, y, 120, 36); put(day(r.d)?.short, 365, y, 260, 36); put(r.t, 861, y, 688, 36, 64);
+          put(r.gl, 1296, y, 144, 36); put(r.sub, 1452, y, 146, 36); put(r.ref, 1610, y, 146, 36); cash(c, 1824, 250, 2012, y, 38);
+          if (open != null && c != null) { left -= c; cash(left, 2199, 250, 2388, y, 38); }
         });
-        const y = mid(2883, 2941, 42); if (sum) { cash(sum, 1945, 2012, y, 42); if (open != null) cash(left, 2322, 2388, y, 42); }
-        put(f.bank, 526, 3094, 330, 40, 'c'); put(f.bankBr, 949, 3094, 295, 40, 'c'); put(f.chq, 1436, 3094, 380, 40, 'c'); put(day(f.chqDate)?.long, 1912, 3094, 285, 40, 'c');
+        const y = mid(2883, 2941, 42); if (sum) { cash(sum, 1824, 250, 2012, y, 42); if (open != null) cash(left, 2199, 250, 2388, y, 42); }
+        put(f.bank, 526, 3094, 330, 40); put(f.bankBr, 949, 3094, 295, 40); put(f.chq, 1436, 3094, 380, 40); put(day(f.chqDate)?.long, 1912, 3094, 285, 40);
         name(f.s1, 298, 3345, 380); name(f.s2, 769, 3345, 500); name(f.s3, 1362, 3345, 620); name(f.s4, 2065, 3345, 700);
       }
       if (kind === 'prq') {
-        put(date?.long, 1575, 420, 235, 40, 'c'); put(f.no, 1890, 424, 420, 40); put(f.dept, 1580, 519, 720, 40); put(f.pay, 500, 628, 1180, 46); put(day(f.want)?.long, 2117, 676, 390, 46, 'c');
+        put(date?.long, 1575, 420, 235, 40); put(f.no, 2102, 424, 420, 40); put(f.dept, 1778, 519, 440, 40); put(f.pay, 1087, 628, 1180, 46); put(day(f.want)?.long, 2117, 676, 390, 46);
         const y0 = i => 778 + i * 66;
-        rows.forEach((r, i) => { const y = mid(y0(i), y0(i + 1), 38) + 3, c = money(r.a); put(r.t, 385, y, 1135, 38, 'l', 66); put(r.br, 1723, y, 350, 36, 'c'); put(show(c), 2285, y, 350, 40, 'r'); });
-        if (sum) { put(words(sum), 962, mid(1174, 1240, 38) + 3, 1130, 38, 'c'); put(show(sum), 2285, mid(1174, 1240, 42) + 2, 350, 42, 'r'); }
-        for (const [k, , x, y, tx, ty, w] of PAPERS) { if (on[k] || String(f['x' + k] ?? '').trim()) tick(x, y); put(f['x' + k], tx, ty, w, 38, 'c'); }
-        put(f.s1, 1580, 1313, 190, 40, 'c'); put(day(f.s1d)?.long, 1564, 1383, 228, 38, 'c'); put(f.s2, 2028, 1306, 375, 40, 'c'); put(day(f.s2d)?.long, 1938, 1383, 240, 38, 'c');
+        rows.forEach((r, i) => { const y = mid(y0(i), y0(i + 1), 38) + 3, c = money(r.a); put(r.t, 918, y, 1060, 38, 66); put(r.br, 1723, y, 350, 36); put(show(c), 2117, y, 380, 40); });
+        if (sum) { put(words(sum), 962, mid(1174, 1240, 38) + 3, 1130, 38); put(show(sum), 2117, mid(1174, 1240, 42) + 2, 380, 42); }
+        for (const [k, , x, y, tx, ty, w] of PAPERS) { if (on[k] || String(f['x' + k] ?? '').trim()) tick(x, y); put(f['x' + k], tx, ty, w, 38); }
+        put(f.s1, 1580, 1313, 190, 40); put(day(f.s1d)?.long, 1564, 1383, 228, 38); put(f.s2, 2028, 1306, 375, 40); put(day(f.s2d)?.long, 1938, 1383, 240, 38);
       }
     });
     return o;
@@ -113,15 +115,15 @@ const FORMS = (() => {
     const p = pieces(o.t); let a = '', best = null;
     for (let i = 0; i < p.length - 1; i++) { a += p[i]; const b = p.slice(i + 1).join(''), m = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || m < best.m) best = { m, a: a.trim(), b: b.trim() }; }
     if (!best) return [{ ...o, s }];
-    const z = Math.min(Math.round(o.h * .4), o.s), s2 = Math.min(fit(best.a, z, 22), fit(best.b, z, 22)), c = o.y - o.s * .32 + 1, gap = s2 * 1.12;
+    const z = Math.min(Math.round(o.h * .4), Math.round(o.s * .84)), s2 = Math.min(fit(best.a, z, 22), fit(best.b, z, 22)), c = o.y - o.s * .32 + 1, gap = s2 * 1.12;
     return [{ ...o, t: best.a, s: s2, y: c - gap / 2 + s2 * .32 }, { ...o, t: best.b, s: s2, y: c + gap / 2 + s2 * .32 }];
   }
   function draw(g, k, base, list) {
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, W * k, H * k); g.drawImage(base, 0, 0, Math.round(W * k), Math.round(H * k)); g.setTransform(k, 0, 0, k, 0, 0);
-    g.fillStyle = g.strokeStyle = INK; g.textBaseline = 'alphabetic'; g.lineCap = g.lineJoin = 'round';
+    g.fillStyle = g.strokeStyle = INK; g.textBaseline = 'alphabetic'; g.textAlign = 'center'; g.lineCap = g.lineJoin = 'round';
     for (const o of list) {
       if (o.tick) { const [x, y, z] = o.tick; g.lineWidth = z * .15; g.beginPath(); g.moveTo(x + z * .2, y + z * .5); g.lineTo(x + z * .44, y + z * .78); g.lineTo(x + z * 1.02, y - z * .04); g.stroke(); continue; }
-      for (const l of lay(g, o)) { g.font = font(l.s); g.textAlign = { l: 'left', c: 'center', r: 'right' }[l.a]; g.fillText(l.t, l.x, l.y, l.w); }
+      for (const l of lay(g, o)) { g.font = font(l.s); g.fillText(l.t, l.x, l.y, l.w); }
     }
   }
   // PDF หน้าเดียว A4 จากภาพ JPEG

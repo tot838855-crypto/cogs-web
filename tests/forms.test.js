@@ -3,7 +3,7 @@ const texts = (k, s) => F.ops(k, s).filter(o => o.t).map(o => o.t), at = (k, s, 
 test('เงิน: รับลูกน้ำ เลขไทย เศษสตางค์ และไม่รับสิ่งที่ไม่ใช่ตัวเลข', () => {
   for (const [a, b] of [['1,234.5', 123450], ['๙๙', 9900], ['0.29', 29], ['1.005', 101], ['.5', 50], ['12.', 1200], [' 7 ', 700]]) assert.equal(F.money(a), b, a);
   for (const a of ['', null, 'abc', '12a', '-5', '1.2.3', '.', '1e5']) assert.equal(F.money(a), null, String(a));
-  assert.equal(F.show(123450), '1,234.50'); assert.equal(F.show(5), '0.05'); assert.equal(F.show(0), '0.00'); assert.equal(F.show(-31300), '-313.00'); assert.equal(F.show(-5), '-0.05'); assert.equal(F.show(null), '');
+  assert.equal(F.show(123450), '1,234.50'); assert.equal(F.show(5), '0.05'); assert.equal(F.show(0), '0'); assert.equal(F.show(-31300), '-313'); assert.equal(F.show(20010), '200.10'); assert.equal(F.show(-5), '-0.05'); assert.equal(F.show(null), '');
 });
 test('ตัวหนังสือ: อ่านจำนวนเงินไทยถูก', () => {
   for (const [n, t] of [[0, ''], [100, 'หนึ่งบาทถ้วน'], [1100, 'สิบเอ็ดบาทถ้วน'], [2100, 'ยี่สิบเอ็ดบาทถ้วน'], [10100, 'หนึ่งร้อยเอ็ดบาทถ้วน'], [2000, 'ยี่สิบบาทถ้วน'], [134950, 'หนึ่งพันสามร้อยสี่สิบเก้าบาทห้าสิบสตางค์'], [25, 'ยี่สิบห้าสตางค์'], [1, 'หนึ่งสตางค์'], [100000000, 'หนึ่งล้านบาทถ้วน'], [100000100, 'หนึ่งล้านเอ็ดบาทถ้วน'], [1200000000, 'สิบสองล้านบาทถ้วน'], [2150000011, 'ยี่สิบเอ็ดล้านห้าแสนบาทสิบเอ็ดสตางค์']]) assert.equal(F.words(n), t, String(n));
@@ -14,6 +14,11 @@ test('ใบเบิกเงินสดย่อย: ช่องวันท
   assert.deepEqual(texts('cash', [s]).slice(0, 9), ['1', '2', '3', '3', '1', '1', '2', '6', '9']);
   assert.ok(texts('cash', [s]).includes('( หนึ่งร้อยยี่สิบบาทห้าสิบสตางค์ )')); assert.equal(F.total('cash', s), 12050);
   const [a, b] = at('cash', [s, s], 'ค่า ก'); assert.equal(Math.round(b.y - a.y), F.KINDS.cash.two); assert.equal(at('cash', [s, null], 'ค่า ก').length, 1);
+});
+test('ยอดที่ไม่มีเศษสตางค์ไม่ใส่ 00 ทุกฟอร์ม', () => {
+  for (const k of Object.keys(F.KINDS)) {
+    const t = a => texts(k, [{ f: { open: '1000' }, rows: [{ t: 'ก', a }] }]); assert.ok(t('200').includes('200') && !t('200').some(x => /(^|\.)00$/.test(x)), k); assert.ok(t('200.05').some(x => x === '05' || x === '200.05'), k);
+  }
 });
 test('แถวว่างไม่กินลำดับ และไม่เกินจำนวนแถวของฟอร์ม', () => {
   for (const [k, v] of Object.entries(F.KINDS)) { const s = { f: {}, rows: [{ d: '2026-12-01' }, ...Array.from({ length: 40 }, (_, i) => ({ t: 'x' + i, a: '1' }))] }; assert.equal(texts(k, [s]).filter(t => /^x\d+$/.test(t)).length, v.max, k); assert.equal(at(k, [s], 'x0').length, 1); }
