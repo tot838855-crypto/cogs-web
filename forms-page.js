@@ -6,19 +6,13 @@ const FORMPAGE = (() => {
   const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   let kept = { me: {}, d: {} }, kind = null, side = 0, base = null, small = null, dir = null, cardKey = '', busy = false, flash, again, hand; const bases = {}, scripts = {};
   try { const v = JSON.parse(localStorage.getItem(KEPT) || 'null'); if (v?.me && v?.d) kept = v; } catch {}
-  let saveT; const keep = () => { clearTimeout(saveT); saveT = setTimeout(keepNow, 250); }, keepNow = () => { clearTimeout(saveT); sync(); try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
+  let saveT; const keep = () => { clearTimeout(saveT); saveT = setTimeout(keepNow, 250); }, keepNow = () => { clearTimeout(saveT); try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
   /* ---------- แฟ้ม ----------
      มีแฟ้มเดียว อ่านจากเครื่องก่อนแก้ทุกครั้ง เปิดสองแท็บพร้อมกันบิลจึงไม่ทับกัน */
   const readBook = () => { try { const a = JSON.parse(localStorage.getItem(BOOK) || '[]'); return Array.isArray(a) ? a.filter(b => b?.s?.f && FILED.includes(b.k)) : []; } catch { return []; } };
   let bills = readBook(), editing = null;
   const change = work => { const a = readBook(); work(a); try { localStorage.setItem(BOOK, JSON.stringify(a)); } catch { return false; } bills = a; folder(); return true; };
-  const plainSlip = s => { const { id, auto, ...x } = s; return JSON.parse(JSON.stringify(x)); };
-  // ใบที่เก็บแล้ว แก้ต่อได้ แฟ้มเปลี่ยนตาม ถ้าใบนั้นถูกลบจากแฟ้มไปแล้วก็กลับเป็นใบที่ยังไม่เก็บ
-  function sync() {
-    const a = (kind && FILED.includes(kind) ? slips() : []).filter(s => s?.id); if (!a.length) return;
-    const next = readBook(), was = JSON.stringify(next); for (const s of a) { const b = next.find(b => b.id === s.id); if (b) b.s = plainSlip(s); else delete s.id; }
-    if (JSON.stringify(next) !== was) change(x => x.splice(0, x.length, ...next));
-  }
+  const plainSlip = s => { const { id, auto, edited, ...x } = s; return JSON.parse(JSON.stringify(x)); };
   const count = () => `${bills.length} ใบ รวม ${show(FORMS.book(bills, { f: {}, rows: [] }).total)} บาท`;
   const folder = () => { $('foldN').textContent = bills.length ? count() : 'ยังไม่มีบิล'; };
   const lastNo = () => { const a = FORMS.book(bills, { f: {}, rows: [] }).list.filter(b => FORMS.noKey(b.ref)); return a.length ? a[a.length - 1].ref : ''; };
@@ -50,7 +44,14 @@ const FORMPAGE = (() => {
   const sheets = () => { const a = slips(); return kind === 'ctrl' ? FORMS.book(bills, a[0]).pages.map(p => [p]) : [[a[0], used(a[1]) ? a[1] : null]]; };
   // ใบล่างที่คัดลอกมาทั้งใบเป็นสำเนา ไม่นับเป็นบิลใหม่
   const twin = a => a[1] && JSON.stringify([a[0].f, a[0].on, a[0].rows]) === JSON.stringify([a[1].f, a[1].on, a[1].rows]);
-  const waiting = () => { const a = slips(); return a.filter((s, i) => s && !s.id && FORMS.filled(kind, s).length && !(i && twin(a))); };
+  // ใบที่ยังรอกดบันทึก คือใบใหม่ที่มีรายการ และใบในแฟ้มที่แก้ค้างไว้
+  const todo = () => { const a = slips(); return a.filter((s, i) => s && (s.id ? s.edited : FORMS.filled(kind, s).length && !(i && twin(a)))); };
+  const touch = () => { const s = slip(); if (s.id) s.edited = true; };
+  // เปิดฟอร์มใหม่: ใบที่บันทึกครบแล้วอยู่ในแฟ้ม ฟอร์มจึงเริ่มใบถัดไป ใบที่แก้ค้างไว้ยังอยู่ให้บันทึกต่อ
+  function resume() {
+    const a = slips(); a.forEach((s, i) => { if (!s?.id) return; const b = bills.find(b => b.id === s.id); if (b) { if (!s.edited) a[i] = { ...plainSlip(b.s), id: b.id }; } else a[i] = s.edited ? plainSlip(s) : i ? null : fresh(kind); });
+    if (a.some(s => s?.id) && !todo().length) kept.d[kind] = [fresh(kind)];
+  }
 
   /* ---------- ช่องกรอก ---------- */
   const NUM = { money: 'decimal', num: 'decimal' };
@@ -60,7 +61,7 @@ const FORMPAGE = (() => {
     + `<button type="button" class="btn" id="fmAdd"${kind !== 'ctrl' && s.rows.length >= KINDS[kind].max ? ' disabled' : ''}>${kind === 'ctrl' ? 'เพิ่มบิลที่ไม่ได้ทำในเว็บ' : s.rows.length >= KINDS[kind].max ? `ครบ ${KINDS[kind].max} รายการแล้ว` : 'เพิ่มรายการ'}</button>`;
   const billsHtml = () => `<div class="fmBH"><h3>บิลในแฟ้ม${bills.length ? ` ${bills.length} ใบ` : ''}</h3>${bills.length ? '<button type="button" class="btn quiet" id="fmEmpty">ล้างแฟ้ม</button>' : ''}</div>` + (bills.length
     ? `<ul class="fmB">${FORMS.book(bills, { f: {}, rows: [] }).list.map(b => `<li><button type="button" data-bill="${esc(b.id)}"><b>${esc(b.ref || 'ไม่มีเลขที่')}</b><span>${esc(b.t || KINDS[b.k].name)}<small>${esc([FORMS.day(b.d)?.long, KINDS[b.k].name].filter(Boolean).join(' · '))}</small></span><i>${esc(b.a)}</i></button></li>`).join('')}</ul>`
-    : '<p class="fmNo">กรอกใบเบิกเงินสดย่อยหรือใบเบิกค่าพาหนะ แล้วกด “เก็บเข้าแฟ้ม” บิลจะมาเรียงตามเลขที่และรวมยอดที่นี่เอง</p>');
+    : '<p class="fmNo">กรอกใบเบิกเงินสดย่อยหรือใบเบิกค่าพาหนะ แล้วกด “บันทึก” บิลจะเข้าแฟ้ม เรียงตามเลขที่ และรวมยอดที่นี่</p>');
   const part = (t, body) => `<details class="fmD"><summary>${t}</summary><div class="fmG">${body}</div></details>`;
   function form() {
     const K = KINDS[kind], s = slip(); if (kind === 'ctrl') s.rows = s.rows.filter(r => FORMS.filled('ctrl', { rows: [r] }).length);
@@ -74,36 +75,47 @@ const FORMPAGE = (() => {
       + (editing ? '' : '<button type="button" class="btn quiet" id="fmClear">ล้างฟอร์ม</button>');
     sums(); paint();
   }
-  const rows = () => { $('fmRows').innerHTML = rowsHtml(slip()); sums(); paint(); keep(); };
+  const rows = () => { touch(); $('fmRows').innerHTML = rowsHtml(slip()); sums(); paint(); keep(); };
   function sums() {
-    const s = slip(), t = kind === 'ctrl' ? FORMS.book(bills, s).total : FORMS.total(kind, s), open = kind === 'ctrl' ? money(s.f.open) : null;
-    $('fmSum').innerHTML = `รวม <b>${show(t)}</b> บาท${open != null ? `<span>คงเหลือ <b>${show(open - t)}</b> บาท</span>` : ''}${s.id ? '<span class="in">อยู่ในแฟ้มแล้ว</span>' : ''}`;
-    // ปุ่มเดียวทำหน้าที่ตามสถานะ: เก็บเข้าแฟ้ม → ทำใบใหม่ · เปิดบิลจากแฟ้มมาแก้ → ลบจากแฟ้ม
-    const b = $('fmKeep'), T = editing ? 'ลบจากแฟ้ม' : waiting().length || !slips().some(x => x?.id) ? 'เก็บเข้าแฟ้ม' : 'ทำใบใหม่';
-    b.hidden = !FILED.includes(kind); b.classList.toggle('gold', T === 'เก็บเข้าแฟ้ม'); if (b.dataset.o !== T || b.dataset.sure) { clearTimeout(b._t); clearTimeout(b._s); delete b.dataset.sure; b.dataset.o = b.textContent = T; }
+    const s = slip(), t = kind === 'ctrl' ? FORMS.book(bills, s).total : FORMS.total(kind, s), open = kind === 'ctrl' ? money(s.f.open) : null, mine = FILED.includes(kind), list = mine ? todo() : [];
+    $('fmSum').innerHTML = `รวม <b>${show(t)}</b> บาท${open != null ? `<span>คงเหลือ <b>${show(open - t)}</b> บาท</span>` : ''}${list.includes(s) ? '<span class="un">ยังไม่ได้บันทึก</span>' : s.id ? '<span class="in">อยู่ในแฟ้มแล้ว</span>' : ''}`;
+    const b = $('fmKeep'); if (b.dataset.o) { clearTimeout(b._s); clearTimeout(b._t); delete b.dataset.sure; b.textContent = b.dataset.o; }
+    b.hidden = !mine; $('fmPrint').classList.toggle('main', !mine); $('fmDel').hidden = !editing; $('fmNew').hidden = !mine || !!editing || !!list.length || !slips().some(x => x?.id);
   }
   const say = t => { $('fmSum').textContent = t; };
+  // บิลเข้าแฟ้มเมื่อกดบันทึกเท่านั้น แก้แล้วยังไม่กด แฟ้มและใบคุมยังเป็นของเดิม
   function store() {
-    if (wrong()) return; const b = $('fmKeep'), a = slips(), list = waiting(), go = (s, id, t) => { const i = a.indexOf(s); if (side !== i) { side = i; form(); } look(0); say(t); const el = $(id); el.scrollIntoView({ block: 'center' }); el.focus(); };
-    if (!list.length) return go(slip(), 'fm-t-0', 'ใส่รายการก่อนเก็บเข้าแฟ้ม');
-    const none = list.find(s => !FORMS.noKey(s.f.no)); if (none) return go(none, 'fm-no', 'ใส่เลขที่ก่อนเก็บเข้าแฟ้ม');
+    if (wrong()) return; const b = $('fmKeep'), a = slips(), list = todo(), has = s => FORMS.filled(kind, s).length, go = (s, id, t) => { const i = a.indexOf(s); if (side !== i) { side = i; form(); } look(0); say(t); const el = $(id) || $('fmAdd'); el.scrollIntoView({ block: 'center' }); el.focus(); };
+    if (!list.length && a.some(s => s?.id)) return flash(b, 'บันทึกแล้ว');
+    const bare = list.length ? list.find(s => !has(s)) : slip(); if (bare) return go(bare, 'fm-t-0', 'ใส่รายการก่อนบันทึก');
+    const none = list.find(s => !FORMS.noKey(s.f.no)); if (none) return go(none, 'fm-no', 'ใส่เลขที่ก่อนบันทึก');
     const same = (x, y) => FORMS.noKey(x).toLowerCase() === FORMS.noKey(y).toLowerCase();
-    if (a[1] && list.includes(a[1]) && same(a[0].f.no, a[1].f.no)) return go(a[1], 'fm-no', 'ใบล่างใช้เลขที่ซ้ำกับใบบน');
-    const old = s => readBook().find(x => x.k === kind && same(x.s.f.no, s.f.no)), hit = list.find(old);
+    if (a[1] && has(a[0]) && has(a[1]) && !twin(a) && same(a[0].f.no, a[1].f.no)) return go(a[1], 'fm-no', 'ใบล่างใช้เลขที่ซ้ำกับใบบน');
+    // เปิดจากแฟ้มแล้วเปลี่ยนเลขที่ คือแก้ใบเดิม ส่วนในฟอร์มถ้าเปลี่ยนเลขที่ คือทำใบใหม่ ใบเดิมจึงไม่ถูกทับ
+    const own = (s, x) => x.find(y => s.id && y.id === s.id && (editing || same(y.s.f.no, s.f.no))), other = (s, x) => x.find(y => y.k === kind && y !== own(s, x) && same(y.s.f.no, s.f.no)), hit = list.find(s => other(s, readBook()));
     const save = () => {
-      if (!change(x => { for (const s of list) { const o = x.find(y => y.k === kind && same(y.s.f.no, s.f.no)), id = o?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7); if (o) o.s = plainSlip(s); else x.push({ id, k: kind, s: plainSlip(s) }); s.id = id; } })) { for (const s of list) delete s.id; return flash(b, 'เก็บไม่สำเร็จ'); }
-      navigator.storage?.persist?.().catch(() => {}); keepNow(); sums();
+      const ids = new Map(); let more = '';
+      if (!change(x => { for (const s of list) {
+        const mine = own(s, x), o = other(s, x), was = !mine && x.find(y => y.id === s.id), to = mine || o || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), k: kind };
+        if (mine && o) x.splice(x.indexOf(o), 1); if (!mine && !o) x.push(to); to.s = plainSlip(s); ids.set(s, to.id); if (was) more = `บันทึกเป็นใบใหม่เลขที่ ${FORMS.noKey(s.f.no)} ใบเลขที่ ${FORMS.noKey(was.s.f.no)} ยังอยู่ในแฟ้ม`;
+      } })) return flash(b, 'บันทึกไม่สำเร็จ');
+      for (const [s, id] of ids) { s.id = id; delete s.edited; } navigator.storage?.persist?.().catch(() => {}); keepNow(); sums(); if (more) say(more); flash(b, 'บันทึกแล้ว');
     };
-    if (!hit) return save(); if (!b.dataset.sure) say(`มีเลขที่ ${hit.f.no} ในแฟ้มแล้ว`); again(b, 'กดอีกครั้งเพื่อแทนใบเดิม', save);
+    if (!hit) return save(); if (!b.dataset.sure) say(`มีเลขที่ ${FORMS.noKey(hit.f.no)} ในแฟ้มแล้ว`); again(b, 'กดอีกครั้งเพื่อแทน', save);
   }
 
   /* ---------- ตัวอย่างบนกระดาษจริง ---------- */
   let frame = 0, little = null;
+  // บางเบราว์เซอร์ย่อภาพใหญ่รวดเดียวแล้วเส้นตารางหาย จึงย่อลงทีละครึ่งให้เส้นอยู่ครบทุกเส้น
+  function shrink(w, h) {
+    let from = base, n = Math.floor(Math.log2(W / w) + .4);
+    for (; n >= 0; n--) { const c = n ? document.createElement('canvas') : little; if (n) { c.width = w * 2 ** n; c.height = h * 2 ** n; } const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(from, 0, 0, c.width, c.height); if (from !== base) from.width = 0; from = c; }
+  }
   const paint = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(paintNow); };
   function paintNow() {
     const first = $('fmPaper'), w = first.clientWidth; if (!base || !w || !$('formw').open) return;
     const px = Math.min(W, Math.round(w * Math.min(devicePixelRatio || 1, 3))), k = px / W;
-    if (little?.width !== px) { little = document.createElement('canvas'); little.width = px; little.height = Math.round(H * k); const g = little.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(base, 0, 0, px, little.height); }
+    if (little?.width !== px) { little = document.createElement('canvas'); little.width = px; little.height = Math.round(H * k); shrink(px, little.height); }
     const list = sheets(), box = $('fmSee'); while (box.children.length > list.length) box.lastElementChild.remove();
     list.forEach((s, i) => {
       const c = box.children[i] || box.appendChild(Object.assign(document.createElement('canvas'), { className: 'fmPage' })); if (c !== first) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', `แผ่นที่ ${i + 1}`); }
@@ -118,8 +130,9 @@ const FORMPAGE = (() => {
   const fileName = (ext, page = '') => { const d = FORMS.day(slips()[0].f.date); return `${KINDS[kind].name}${d ? `_${d.d}-${d.m}-${d.y}` : ''}${page}.${ext}`; };
 
   async function open(k, b) {
-    if ($('formw').open) keepNow(); editing = b ? [{ ...plainSlip(b.s), id: b.id }] : null; bills = readBook(); kind = k; side = 0; $('fmX').textContent = b ? 'กลับ' : 'ปิด'; base = little = null; $('fmH').textContent = KINDS[k].name; $('fmWait').hidden = false; $('fmWait').textContent = 'กำลังเปิดฟอร์ม…'; $('formw').classList.remove('see', 'zoom'); $('fmPaper').width = 1;
+    if ($('formw').open) keepNow(); editing = b ? [{ ...plainSlip(b.s), id: b.id }] : null; bills = readBook(); kind = k; side = 0; clearTimeout($('fmX')._s); delete $('fmX').dataset.sure; $('fmX').textContent = b ? 'กลับ' : 'ปิด'; base = little = null; $('fmH').textContent = KINDS[k].name; $('fmWait').hidden = false; $('fmWait').textContent = 'กำลังเปิดฟอร์ม…'; $('formw').classList.remove('see', 'zoom'); $('fmPaper').width = 1;
     // ใบที่ยังไม่ได้เริ่มกรอก ใช้วันนี้และเลขที่ถัดจากในแฟ้มเสมอ
+    if (!editing && FILED.includes(k)) resume();
     if (!editing) slips().forEach((s, i, a) => { if (!s || s.id) return; if (FILED.includes(k) && (s.f.no || '') === (s.auto || '')) s.auto = s.f.no = FORMS.nextNo(i ? a[0].f.no : lastNo()); if (!used(s) && !FORMS.filled(k, s).length) s.f.date = today(); recall(k, s); });
     look(0); $('fmPaper').setAttribute('aria-label', `ตัวอย่าง${KINDS[k].name}ตามที่กรอก`); form(); ready(); if (!$('formw').open) $('formw').showModal(); $('fmForm').scrollTop = $('fmSee').scrollTop = 0;
     try {
@@ -158,7 +171,7 @@ const FORMPAGE = (() => {
   $('formList').addEventListener('click', e => { const b = e.target.closest('.fcard'); if (b) open(b.dataset.k); });
   $('fmForm').addEventListener('submit', e => e.preventDefault());
   $('fmForm').addEventListener('input', e => {
-    const el = e.target, s = slip(), { f, c, on } = el.dataset;
+    const el = e.target, s = slip(), { f, c, on } = el.dataset; touch();
     if (f) { s.f[f] = el.value; if (COMMON.includes(f) && !editing) kept.me[f] = el.value; }
     if (c) s.rows[+el.closest('.fmR').dataset.i][c] = el.value;
     if (on) { s.on[on] = el.checked; const x = $('fmForm').querySelector(`[data-for="${on}"]`); if (x) { x.hidden = !el.checked; if (el.checked) x.querySelector('input').focus(); } }
@@ -181,16 +194,19 @@ const FORMPAGE = (() => {
   });
   $('fmLook').addEventListener('click', e => { const b = e.target.closest('button'); if (b) look([...$('fmLook').children].indexOf(b)); });
   $('fmZoom').addEventListener('click', () => { const on = $('formw').classList.toggle('zoom'); $('fmZoom').textContent = on ? 'ย่อ' : 'ขยาย'; paint(); });
-  // ปิดบิลที่เปิดจากแฟ้มแล้วกลับไปที่ใบคุม ช่องเงินที่อ่านไม่ออกในใบที่เก็บแล้วต้องแก้ก่อนออก ยอดในแฟ้มจะได้ไม่ขาด
-  const leave = () => { if (slips().some(s => s?.id) && wrong()) return; if (!editing) return $('formw').close(); const id = editing[0].id; open('ctrl'); $('fmForm').querySelector(`[data-bill="${id}"]`)?.focus(); };
+  // ปิดบิลที่เปิดจากแฟ้มแล้วกลับไปที่ใบคุม ถ้าแก้แล้วยังไม่บันทึกให้ยืนยันก่อนทิ้ง
+  const leave = () => { if (!editing) return $('formw').close(); const { id, edited } = editing[0], back = () => { open('ctrl'); $('fmForm').querySelector(`[data-bill="${id}"]`)?.focus(); }; if (edited) again($('fmX'), 'ทิ้งที่แก้?', back); else back(); };
   $('fmX').addEventListener('click', leave); $('formw').addEventListener('cancel', e => { if (e.target === $('formw')) { e.preventDefault(); leave(); } });
   const clear = () => { kept.d[kind] = [fresh(kind)]; side = 0; keepNow(); form(); $('fmForm').scrollTop = 0; };
-  $('fmKeep').addEventListener('click', e => {
-    if (editing) return again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { const id = editing[0].id; clearTimeout(saveT); change(x => { const i = x.findIndex(b => b.id === id); if (i >= 0) x.splice(i, 1); }); delete editing[0].id; open('ctrl'); });
-    if (waiting().length || !slips().some(s => s?.id)) return store(); clear(); $('fm-t-0').focus();
-  });
+  $('fmKeep').addEventListener('click', store);
+  $('fmNew').addEventListener('click', () => { clear(); $('fm-t-0').focus(); });
+  $('fmDel').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { const { id } = editing[0]; change(x => { const i = x.findIndex(b => b.id === id); if (i >= 0) x.splice(i, 1); }); open('ctrl'); }));
   $('fold').addEventListener('click', () => open('ctrl'));
-  addEventListener('storage', e => { if (e.key !== BOOK) return; bills = readBook(); folder(); if ($('formw').open && kind === 'ctrl') form(); });
+  addEventListener('storage', e => {
+    if (e.key !== BOOK) return; bills = readBook(); folder(); if (!$('formw').open) return; if (kind === 'ctrl') return form();
+    for (const s of slips()) if (s?.id && !bills.some(b => b.id === s.id)) { delete s.id; delete s.edited; } sums();
+  });
+  addEventListener('beforeunload', e => { if ($('formw').open && editing?.[0].edited) e.preventDefault(); });
   $('formw').addEventListener('close', () => { keepNow(); $('fmZoom').textContent = 'ขยาย'; editing = null; folder(); $('formList').querySelector(`[data-k="${kind}"]`)?.focus({ preventScroll: true }); });
   $('fmPrint').addEventListener('click', e => job(e.currentTarget, 'กำลังเตรียม…', 'พิมพ์', 'พิมพ์ไม่สำเร็จ', print));
   $('fmPdf').addEventListener('click', e => job(e.currentTarget, 'กำลังสร้าง…', 'บันทึกแล้ว', 'บันทึกไม่สำเร็จ', async () => hand([new Blob([FORMS.pdf(await Promise.all((await full('image/jpeg')).map(async b => new Uint8Array(await b.arrayBuffer()))), W, H)], { type: 'application/pdf' }), fileName('pdf')])));
