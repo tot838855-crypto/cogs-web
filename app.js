@@ -1041,7 +1041,7 @@ $('gLock').addEventListener('click', async e => {
 
 /* ---------- ปรับแต่งราย Item ---------- */
 const before = () => shared ? { items: shared.items, groups: shared.groups } : { items: {} }; // ค่าก่อนแก้: ค่ากลาง ถ้าไม่รู้ค่ากลางใช้ค่าตั้งต้น
-let adj = [], adjWas = null; // adj = แถวที่แสดง เรียงตอนกรองเท่านั้น แถวจะได้ไม่สลับที่ระหว่างกด
+let adj = [], adjAll = [], adjF = '', adjWas = null; // adjF = ตัวกรอง Food/Paper/ไม่นับ · adjAll = แถวที่ผ่านตัวกรองอื่น ใช้นับจำนวนบนปุ่ม · adj = แถวที่แสดง เรียงตอนกรองเท่านั้น แถวจะได้ไม่สลับที่ระหว่างกด
 const BUCKET = [['food', 'Food'], ['paper', 'Paper'], ['none', 'ไม่นับ']];
 const adjSay = (t, bad) => { // บรรทัดบอกสถานะ และกล่องใส่กุญแจครั้งแรก
   const d = isDraft(), n = $('adjNote'); $('adjReset').hidden = shared ? !d : !Object.keys(cfg.items).length; $('keyBox').hidden = !shared || (!!vault && !keyBad);
@@ -1074,12 +1074,18 @@ function adjRows() {
   const q = $('adjQ').value.trim().toLowerCase(), g = $('adjG').value, only = $('adjOnly').checked;
   const c = $('adjC').value, mine = c === rec().center, all = Array.from({ length: poolN() }, (_, n) => itemAt(n)), keys = c && !mine ? new Set([...recs.values()].filter(r => r.center === c).flatMap(r => r.items.map(i => COGS.itemKey(i.item)))) : null;
   const inShop = i => { if (!c) return true; if (i.away) return i.at.has(c); if (mine) return true; const k = COGS.itemKey(i.item); return keys.has(k) || !!book?.get(k)?.at.has(c); };
-  adj = all.map((i, n) => n).filter(n => { const i = all[n]; return (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && (!only || i.set) && inShop(i); })
+  adjAll = all.map((i, n) => n).filter(n => { const i = all[n]; return (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && (!only || i.set) && inShop(i); }); adjCount();
+  adj = adjAll.filter(n => !adjF || all[n].bucket === adjF)
     .sort((a, b) => { const x = all[a], y = all[b]; return x.away || y.away ? !!x.away - !!y.away || a - b : Math.abs(y.varB) - Math.abs(x.varB) || y.useB - x.useB; });
   $('adjList').innerHTML = adj.map(n => { const i = all[n];
     return `<div class="ai${i.set ? ' set' : ''}${i.away ? ' away' : ''}" data-i="${n}"><div class="nm"><b>${esc(i.item)}</b><small>${esc([i.group, i.away && [...i.at].join(', ')].filter(Boolean).join(' · '))}<span class="tag">ปรับแล้ว</span></small></div><div class="use">${adjState(i)}</div>
-      <label class="var"><small>${i.away ? 'Var.' : `Var. ${b0(i.varB)}`}</small><input type="checkbox" class="sw" id="av${n}"${i.inVar ? ' checked' : ''} aria-label="รวม ${esc(i.item)} ใน Variance"></label></div>`; }).join('') || `<p class="none">${only ? 'ยังไม่ได้ปรับ Item ไหน' : 'ไม่พบรายการ'}</p>`;
+      <label class="var"><small>${i.away ? 'Var.' : `Var. ${b0(i.varB)}`}</small><input type="checkbox" class="sw" id="av${n}"${i.inVar ? ' checked' : ''} aria-label="รวม ${esc(i.item)} ใน Variance"></label></div>`; }).join('') || `<p class="none">${only && !adjAll.length ? 'ยังไม่ได้ปรับ Item ไหน' : 'ไม่พบรายการ'}</p>`;
 }
+function adjCount() {
+  const n = { '': adjAll.length }; for (const x of adjAll) { const b = itemAt(x).bucket; n[b] = (n[b] || 0) + 1; }
+  for (const b of $('adjB').children) b.querySelector('small').textContent = n[b.dataset.f] || 0;
+}
+const adjPick = f => { adjF = f; for (const b of $('adjB').children) b.setAttribute('aria-pressed', b.dataset.f === f); };
 // เก็บเฉพาะค่าที่ต่างจากกลุ่ม กดกลับเป็นค่าเดิมแล้วรายการนั้นหายจาก "ปรับแล้ว" เอง
 function setItem(i, field, v) {
   if (!free) return;
@@ -1088,11 +1094,11 @@ function setItem(i, field, v) {
   if (Object.keys(own).length) cfg.items[k] = own; else delete cfg.items[k];
   store.saveCfg(); A = analyze(rec()); adjSum();
   document.querySelectorAll('#adjList .ai').forEach(e => { const x = itemAt(+e.dataset.i); e.classList.toggle('set', x.set);
-    e.querySelectorAll('[data-b]').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === x.bucket)); e.querySelector('.sw').checked = x.inVar; });
+    e.querySelectorAll('[data-b]').forEach(b => b.setAttribute('aria-pressed', b.dataset.b === x.bucket)); e.querySelector('.sw').checked = x.inVar; }); adjCount();
 }
 const adjShow = () => {
   adjWas = COGS.analyze(rec(), { ...cfg, ...before() }); $('adjReset').textContent = shared ? 'ยกเลิกที่แก้' : 'คืนค่าเดิมทั้งหมด'; if (SPOT) $('keyLink').href = SHARE.keyPage(SPOT); delete $('adjReset').dataset.o; $('adjQ').value = ''; $('adjOnly').checked = false;
-  $('adjG').value = $('adjC').value = ''; if (!packed) book ??= new Map(); pool(); adjSum(); adjRows();
+  $('adjG').value = $('adjC').value = ''; adjPick(''); if (!packed) book ??= new Map(); pool(); adjSum(); adjRows();
   if (packed && !book) { const pass = secret; openList(packed).then(b => { if (!$('adj').open || pass !== secret || book) return; book = b; pool(); adjSum(); adjRows(); }); }
   $('adj').showModal(); $('adj').querySelector('.adjBody').scrollTop = 0; $('adj').querySelector('.adjBody').focus();
 };
@@ -1100,6 +1106,7 @@ $('adjOpen').addEventListener('click', () => { recheck(15e3); free ? adjShow() :
 $('adjList').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (b) setItem(itemAt(+b.closest('.ai').dataset.i), 'bucket', b.dataset.b); });
 $('adjList').addEventListener('change', e => { if (e.target.matches('.sw')) setItem(itemAt(+e.target.closest('.ai').dataset.i), 'inVar', e.target.checked); });
 $('adjQ').addEventListener('input', adjRows); $('adjG').addEventListener('change', adjRows); $('adjC').addEventListener('change', adjRows); $('adjOnly').addEventListener('change', adjRows);
+$('adjB').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { adjPick(b.dataset.f); adjRows(); } });
 $('adjReset').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อคืนค่าเดิม', () => { Object.assign(cfg, clone(before())); store.saveCfg(); A = analyze(rec()); pool(); adjSum(); adjRows(); }));
 $('adjDone').addEventListener('click', async () => {
   const was = isDraft(); if (sending) return; if (!(was || freshN()) || !vault || keyBad) return $('adj').close();
