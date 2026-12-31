@@ -40,6 +40,12 @@ test('ใบคุม: ลำดับที่คือเลขที่ขอ
   assert.equal(b.list.length, 4); const o = F.ops('ctrl', b.pages).filter(x => x.t && x.y > 880 && x.y < 2880); assert.deepEqual(o.filter(x => x.x < 230).map(x => x.t), ['3', '5', '10']);
   assert.equal(o.filter(x => x.x > 1530 && x.x < 1690).length, 0); assert.ok(!texts('ctrl', b.pages).includes('อ้าง1'));
 });
+test('PRQ อยู่ในแฟ้มได้แต่ไม่นับเป็นบิลในใบคุม และวันที่เป็น วว/ดด/ปปปป', () => {
+  const q = B('', '0', { k: 'prq', d: '2026-01-20', f: { pay: 'ผู้รับตัวอย่าง', s1d: '2026-01-20' }, rows: [{ t: 'ชำระค่าเงินสดย่อย', br: 'AAA', a: '924' }] }), b = F.book([B('1', '900'), q, B('2', '24')], { f: {}, rows: [] });
+  assert.deepEqual(b.list.map(r => r.ref), ['1', '2']); assert.equal(b.total, 92400); assert.equal(F.bill(q).a, '924'); assert.ok(F.FILED.includes('prq'));
+  const t = texts('prq', [q.s]); assert.equal(t.filter(x => x === '20/01/2569').length, 2); assert.equal(t.filter(x => x === '924').length, 2); assert.ok(t.includes('เก้าร้อยยี่สิบสี่บาทถ้วน') && t.includes('AAA'));
+  assert.equal(F.dmy(''), '');
+});
 test('แฟ้ม: บิลที่มีหลายรายการรวมเป็นแถวเดียว', () => {
   const r = F.bill(B('7', '', { rows: [{ t: 'น้ำแข็ง', a: '100', gl: '5210', sub: '1' }, {}, { t: 'ถุง', a: '50.5', gl: '5210', sub: '2' }] })); assert.deepEqual([r.t, r.a, r.gl, r.sub, r.ref], ['น้ำแข็ง, ถุง', '150.50', '5210', '1, 2', '7']);
   assert.equal(F.bill(B('8', '', { k: 'ride', f: { from: 'ก', to: 'ข' }, rows: [{ a: '40' }] })).t, 'ค่าพาหนะ ก - ข');

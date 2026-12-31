@@ -29,6 +29,7 @@ const FORMS = (() => {
 
   /* ---------- ช่องในแต่ละฟอร์ม ----------
      fields/more = [ชื่อช่อง, ป้าย, ชนิด, กว้างกี่ส่วนใน 6 หรือ [จอใหญ่, มือถือ]]  cols = ช่องในแต่ละรายการ  sign = ชื่อใต้ช่องลายเซ็น */
+  const dmy = iso => { const d = day(iso); return d ? `${d.d}/${d.m}/${d.y}` : ''; };
   const HEAD = [['code', 'รหัสสถานที่', 'text', [2, 3]], ['no', 'เลขที่', 'text', [2, 3]], ['date', 'วันที่', 'date', [2, 6]], ['branch', 'บริษัท / สาขา', 'text', 3], ['dept', 'หน่วยงาน', 'text', 3], ['name', 'ชื่อผู้เบิก', 'text', 6]];
   const ACC = [['gl', 'บัญชีใหญ่', 'text', 2], ['sub', 'บัญชีย่อย', 'text', 2], ['ref', 'อ้างถึง', 'text', 2]];
   const RIDES = [
@@ -46,7 +47,8 @@ const FORMS = (() => {
     ctrl: { name: 'ใบคุมเงินสดย่อย', max: 31, fields: [['branch', 'สาขา', 'text', [4, 6]], ['date', 'วันที่', 'date', [2, 6]], ['open', 'เงินสดย่อยตั้งต้น', 'money', 6, 'ใส่แล้วเว็บคิดยอดเงินคงเหลือให้ทุกแถว']], cols: [['d', 'วันที่จ่ายเงิน', 'date', 3], ['a', 'จำนวนเงิน', 'money', 3], ['t', 'รายการ', 'text', 6], ...ACC.slice(0, 2), ['ref', 'ลำดับที่', 'text', 2]], moreT: 'ข้อมูลเช็ค', more: [['bank', 'ออกเช็คธนาคาร', 'text', 3], ['bankBr', 'สาขาธนาคาร', 'text', 3], ['chq', 'เลขที่เช็ค', 'text', 3], ['chqDate', 'ลงวันที่', 'date', 3]], sign: [['s1', 'ผู้ออกเอกสาร'], ['s2', 'ผู้ตรวจสอบ'], ['s3', 'ผู้อนุมัติ'], ['s4', 'ผู้บันทึกบัญชี']] },
     prq: { name: 'ใบขอให้จ่ายเช็ค PRQ', max: 6, fields: [['date', 'วันที่', 'date', 3], ['no', 'ใบขอเลขที่', 'text', 3], ['dept', 'จากหน่วยงาน', 'text', 6], ['pay', 'จ่ายเช็คให้แก่', 'text', [4, 6]], ['want', 'ต้องการเช็ควันที่', 'date', [2, 6]]], cols: [['t', 'เพื่อชำระค่า', 'text', 6], ['br', 'สำหรับสาขา / หน่วยงาน', 'text', 3], ['a', 'จำนวนเงิน', 'money', 3]], papers: PAPERS, sign: [['s1', 'ผู้ขอเช็ค'], ['s1d', 'วันที่ผู้ขอเช็คลงชื่อ', 'date'], ['s2', 'ผู้อนุมัติ'], ['s2d', 'วันที่ผู้อนุมัติลงชื่อ', 'date']] } };
   // ใบที่เก็บเข้าแฟ้มได้ และใบคุมดึงไปรวมให้
-  const FILED = ['cash', 'ride'], COMMON = ['code', 'branch', 'dept', 'name'];
+  const FILED = ['cash', 'ride', 'prq'], // เก็บในแฟ้มได้ ใบคุมรวมเฉพาะใบเบิก ไม่รวม PRQ
+     COMMON = ['code', 'branch', 'dept', 'name'];
 
   // วันที่และลำดับที่ในใบคุมเว็บเติมให้เอง แถวที่มีแค่นั้นจึงยังนับว่าว่าง
   const filled = (kind, s) => (s.rows || []).filter(r => KINDS[kind].cols.some(([k]) => k !== 'd' && !(kind === 'ctrl' && k === 'ref') && String(r[k] ?? '').trim()));
@@ -65,7 +67,7 @@ const FORMS = (() => {
   const byNo = (a, b) => !noKey(a.ref) - !noKey(b.ref) || collate(noKey(a.ref), noKey(b.ref)) || collate(a.d || '', b.d || '');
   // รวมบิลในแฟ้มกับรายการที่พิมพ์เพิ่มในใบคุม เกิน 31 แถวขึ้นแผ่นใหม่ ยอดต่อเนื่องกัน แผ่นสุดท้ายจึงเป็นยอดของทุกบิล
   function book(bills, s) {
-    const list = [...bills.map(bill), ...filled('ctrl', s)].sort(byNo), max = KINDS.ctrl.max, pages = []; let before = 0;
+    const list = [...bills.filter(b => b.k !== 'prq').map(bill), ...filled('ctrl', s)].sort(byNo), max = KINDS.ctrl.max, pages = []; let before = 0;
     for (let i = 0; !i || i < list.length; i += max) { const rows = list.slice(i, i + max); pages.push({ f: s.f, rows, before }); before += total('ctrl', { rows }); }
     return { list, pages, total: before };
   }
@@ -118,12 +120,12 @@ const FORMS = (() => {
         name(f.s1, 298, 3345, 380); name(f.s2, 769, 3345, 500); name(f.s3, 1362, 3345, 620); name(f.s4, 2065, 3345, 700);
       }
       if (kind === 'prq') {
-        put(date?.long, 1575, 420, 235, 40); put(f.no, 2102, 424, 420, 40); put(f.dept, 1778, 519, 440, 40); put(f.pay, 1087, 628, 1180, 46); put(day(f.want)?.long, 2117, 676, 390, 46);
+        put(dmy(f.date), 1575, 420, 235, 40); put(f.no, 2102, 424, 420, 40); put(f.dept, 1778, 519, 440, 40); put(f.pay, 1087, 628, 1180, 46); put(dmy(f.want), 2117, 676, 390, 46);
         const y0 = i => 778 + i * 66;
         rows.forEach((r, i) => { const y = mid(y0(i), y0(i + 1), 38) + 3, c = money(r.a); put(r.t, 918, y, 1060, 38, 66); put(r.br, 1723, y, 350, 36); put(show(c), 2117, y, 380, 40); });
         if (sum) { put(words(sum), 962, mid(1174, 1240, 38) + 3, 1130, 38); put(show(sum), 2117, mid(1174, 1240, 42) + 2, 380, 42); }
         for (const [k, , x, y, tx, ty, w] of PAPERS) { if (on[k] || String(f['x' + k] ?? '').trim()) tick(x, y); put(f['x' + k], tx, ty, w, 38); }
-        put(f.s1, 1580, 1313, 190, 40); put(day(f.s1d)?.long, 1564, 1383, 228, 38); put(f.s2, 2028, 1306, 375, 40); put(day(f.s2d)?.long, 1938, 1383, 240, 38);
+        put(f.s1, 1580, 1313, 190, 40); put(dmy(f.s1d), 1564, 1383, 228, 38); put(f.s2, 2028, 1306, 375, 40); put(dmy(f.s2d), 1938, 1383, 240, 38);
       }
     });
     return o;
@@ -165,6 +167,6 @@ const FORMS = (() => {
   }
   const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), aes = async (dir, use) => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode('forms:' + dir)), 'AES-GCM', false, [use]);
   const unlock = async (dir, [i, d]) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(i) }, await aes(dir, 'decrypt'), un64(d)));
-  return { W, H, KINDS, FILED, COMMON, bill, book, nextNo, noKey, money, split, show, words, day, filled, total, ops, draw, lay, pdf, unlock, aes };
+  return { W, H, KINDS, FILED, COMMON, bill, book, nextNo, noKey, money, split, show, words, day, dmy, filled, total, ops, draw, lay, pdf, unlock, aes };
 })();
 if (typeof module !== 'undefined') module.exports = FORMS;

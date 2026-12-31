@@ -10,12 +10,14 @@ const FORMPAGE = (() => {
   /* ---------- แฟ้ม ----------
      มีแฟ้มเดียว อ่านจากเครื่องก่อนแก้ทุกครั้ง เปิดสองแท็บพร้อมกันบิลจึงไม่ทับกัน */
   const readBook = () => { try { const a = JSON.parse(localStorage.getItem(BOOK) || '[]'); return Array.isArray(a) ? a.filter(b => b?.s?.f && FILED.includes(b.k)) : []; } catch { return []; } };
-  let bills = readBook(), editing = null;
+  let bills = readBook(), editing = null, home = false; // editing = บิลที่เปิดจากแฟ้ม · home = ปิดแล้วกลับไปที่แฟ้ม
   const change = work => { const a = readBook(); work(a); try { localStorage.setItem(BOOK, JSON.stringify(a)); } catch { return false; } bills = a; folder(); return true; };
   const plainSlip = s => { const { id, auto, edited, ...x } = s; return JSON.parse(JSON.stringify(x)); };
-  const count = () => `${bills.length} ใบ รวม ${show(FORMS.book(bills, { f: {}, rows: [] }).total)} บาท`;
-  const folder = () => { $('foldN').textContent = bills.length ? count() : 'ยังไม่มีบิล'; };
-  const lastNo = () => { const a = FORMS.book(bills, kept.d.ctrl?.[0]?.rows ? kept.d.ctrl[0] : { f: {}, rows: [] }).list.filter(b => FORMS.noKey(b.ref)); return a.length ? a[a.length - 1].ref : ''; };
+  const slipBook = () => FORMS.book(bills, { f: {}, rows: [] }), prqs = () => bills.filter(b => b.k === 'prq');
+  const folder = () => { const { list, total } = slipBook(); $('foldN').textContent = [list.length ? `${list.length} ใบ รวม ${show(total)} บาท` : bills.length ? '' : 'ยังไม่มีบิล', prqs().length ? 'มี PRQ แล้ว' : ''].filter(Boolean).join(' · '); };
+  // ใบคุมของแฟ้มนี้ และยอดรวมบนใบคุม
+  const ctrl = () => kept.d.ctrl?.[0]?.rows ? kept.d.ctrl[0] : { f: {}, rows: [] }, sumAll = () => FORMS.book(bills, ctrl()).total;
+  const lastNo = () => { const a = FORMS.book(bills, ctrl()).list.filter(b => FORMS.noKey(b.ref)); return a.length ? a[a.length - 1].ref : ''; };
   // เลขลำดับให้บิลที่เพิ่มเองในใบคุม ข้ามเลขที่แถวอื่นจองไว้แล้ว
   const newNo = rows => { let n = FORMS.nextNo(lastNo()); while (n && rows.some(r => FORMS.noKey(r.ref) === n)) n = FORMS.nextNo(n); return n; };
   const script = src => scripts[src] ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; s.remove(); no(new Error('load')); }; document.head.append(s); });
@@ -36,12 +38,13 @@ const FORMPAGE = (() => {
 
   /* ---------- ข้อมูลที่กรอก ---------- */
   // เติมสาขา หน่วยงาน ชื่อผู้เบิก ที่เคยพิมพ์ไว้ลงช่องที่ยังว่าง (ช่องรหัสของใบเบิกเงินสดย่อยมีแค่ 3 หลัก)
+  const numbered = k => FILED.includes(k) && k !== 'prq';
   const recall = (k, s) => { for (const [n] of KINDS[k].fields) if (COMMON.includes(n) && !s.f[n] && kept.me[n] && !(k === 'cash' && n === 'code' && kept.me[n].length > 3)) s.f[n] = kept.me[n]; };
-  const fresh = (k, after) => { const s = { f: { date: today() }, on: {}, rows: [{}] }; recall(k, s); if (k === 'ctrl') s.rows = []; if (FILED.includes(k)) s.auto = s.f.no = FORMS.nextNo(after || lastNo()); return s; };
+  const fresh = (k, after) => { const s = { f: { date: today() }, on: {}, rows: [{}] }; recall(k, s); if (k === 'ctrl') s.rows = []; if (numbered(k)) s.auto = s.f.no = FORMS.nextNo(after || lastNo()); return s; };
   const slips = () => { if (editing) return editing; const a = kept.d[kind] ??= [fresh(kind)]; if (!a[0]) a[0] = fresh(kind); return a; };
   const slip = () => slips()[side] ??= fresh(kind, slips()[0].f.no);
   // ใบล่างที่ยังไม่ได้กรอกอะไรพิมพ์ออกมาเป็นฟอร์มเปล่า
-  const used = s => !!s && (FORMS.filled(kind, s).length > 0 || Object.values(s.on || {}).some(Boolean) || Object.entries(s.f).some(([k, v]) => k !== 'date' && !COMMON.includes(k) && String(v ?? '').trim() && !(k === 'no' && v === s.auto)));
+  const used = (s, k = kind) => !!s && (FORMS.filled(k, s).length > 0 || Object.values(s.on || {}).some(Boolean) || Object.entries(s.f).some(([n, v]) => n !== 'date' && !COMMON.includes(n) && String(v ?? '').trim() && !(n === 'no' && v === s.auto)));
   // แต่ละแผ่นคือรายการใบบนแผ่นนั้น ใบคุมมีได้หลายแผ่นตามจำนวนบิล
   const sheets = () => { const a = slips(); return kind === 'ctrl' ? FORMS.book(bills, a[0]).pages.map(p => [p]) : [[a[0], used(a[1]) ? a[1] : null]]; };
   // ใบล่างที่คัดลอกมาทั้งใบเป็นสำเนา ไม่นับเป็นบิลใหม่
@@ -55,19 +58,30 @@ const FORMPAGE = (() => {
     if (a.some(s => s?.id) && !todo().length) kept.d[kind] = [fresh(kind)];
   }
 
+  // PRQ ที่คู่กับใบคุม: เติมงวด ยอดรวม สาขา ผู้รับเงิน และผู้ขอเช็คให้ ช่องที่พิมพ์แก้เองแล้วไม่ถูกเปลี่ยน (s.pair จำค่าที่เติมไว้)
+  function pair(s) {
+    const sum = sumAll(), was = s.pair, c = ctrl(), P = kept.pay || {}; if (!sum || (!was && (used(s) || prqs().length))) return;
+    const d = used(c, 'ctrl') && c.f.date || today(), now = { a: show(sum), t: `ชำระค่าเงินสดย่อย งวดวันที่ ${FORMS.dmy(d)}`, br: P.br || c.f.branch || kept.me.branch || '', date: d, s1d: d, pay: P.pay || '', s1: P.s1 || kept.me.name || '' }, r = s.rows[0] ??= {};
+    for (const k in now) { const o = ['a', 't', 'br'].includes(k) ? r : s.f; if (!was || (o[k] ?? '') === was[k]) o[k] = now[k]; } s.pair = now;
+  }
+  const differs = s => !!s.pair && sumAll() > 0 && money(s.rows[0]?.a) !== sumAll();
+
   /* ---------- ช่องกรอก ---------- */
   const NUM = { money: 'decimal', num: 'decimal' };
   const cell = (id, [k, t, type, w = 6, hint], v, at) => { const [d, m] = [].concat(w, w); return `<div class="fmC" style="--d:${d};--m:${m}"><label for="${id}">${esc(t)}</label><input id="${id}" ${at}="${k}" type="${type === 'date' ? 'date' : 'text'}"${NUM[type] ? ` inputmode="${NUM[type]}"` : ''}${type === 'money' ? ` data-money aria-describedby="${id}e"` : ''}${kind === 'cash' && k === 'code' ? ' maxlength="3"' : ''} autocomplete="off" value="${esc(type === 'money' && money(v) != null ? show(money(v)) : v)}">${hint ? `<small>${esc(hint)}</small>` : ''}${type === 'money' ? `<small class="bad" id="${id}e" role="alert"></small>` : ''}</div>`; };
   const field = (x, s) => cell('fm-' + x[0], x, s.f[x[0]], 'data-f');
   const rowsHtml = s => s.rows.map((r, i) => `<fieldset class="fmR" data-i="${i}"><legend>${kind === 'ctrl' ? 'บิลที่เพิ่มเอง' : 'รายการที่'} ${i + 1}</legend>${s.rows.length > 1 || kind === 'ctrl' ? `<button type="button" class="btn quiet" data-del aria-label="ลบ${kind === 'ctrl' ? 'บิลที่เพิ่มเอง' : 'รายการที่'} ${i + 1}">ลบ</button>` : ''}<div class="fmG">${KINDS[kind].cols.map(c => cell(`fm-${c[0]}-${i}`, c, r[c[0]], 'data-c')).join('')}</div></fieldset>`).join('')
     + `<button type="button" class="btn" id="fmAdd"${kind !== 'ctrl' && s.rows.length >= KINDS[kind].max ? ' disabled' : ''}>${kind === 'ctrl' ? 'เพิ่มบิลที่ไม่ได้ทำในเว็บ' : s.rows.length >= KINDS[kind].max ? `ครบ ${KINDS[kind].max} รายการแล้ว` : 'เพิ่มรายการ'}</button>`;
-  const billsHtml = () => `<div class="fmBH"><h3>บิลในแฟ้ม${bills.length ? ` ${bills.length} ใบ` : ''}</h3>${bills.length ? '<button type="button" class="btn quiet" id="fmEmpty">ล้างแฟ้ม</button>' : ''}</div>` + (bills.length
-    ? `<ul class="fmB">${FORMS.book(bills, { f: {}, rows: [] }).list.map(b => `<li><button type="button" data-bill="${esc(b.id)}"><b>${esc(b.ref || 'ไม่มีเลขที่')}</b><span>${esc(b.t || KINDS[b.k].name)}<small>${esc([FORMS.day(b.d)?.long, KINDS[b.k].name].filter(Boolean).join(' · '))}</small></span><i>${esc(b.a)}</i></button></li>`).join('')}</ul>`
-    : '<p class="fmNo">กรอกใบเบิกเงินสดย่อยหรือใบเบิกค่าพาหนะ แล้วกด “บันทึก” บิลจะเข้าแฟ้ม เรียงตามเลขที่ และรวมยอดที่นี่</p>');
+  const billsHtml = () => { const { list } = slipBook(); return `<div id="fmPrq"></div><div class="fmBH"><h3>บิลในแฟ้ม${list.length ? ` ${list.length} ใบ` : ''}</h3>${bills.length ? '<button type="button" class="btn quiet" id="fmEmpty">ล้างแฟ้ม</button>' : ''}</div>` + (list.length
+    ? `<ul class="fmB">${list.map(b => `<li><button type="button" data-bill="${esc(b.id)}"><b>${esc(b.ref || 'ไม่มีเลขที่')}</b><span>${esc(b.t || KINDS[b.k].name)}<small>${esc([FORMS.day(b.d)?.long, KINDS[b.k].name].filter(Boolean).join(' · '))}</small></span><i>${esc(b.a)}</i></button></li>`).join('')}</ul>`
+    : '<p class="fmNo">กรอกใบเบิกเงินสดย่อยหรือใบเบิกค่าพาหนะ แล้วกด “บันทึก” บิลจะเข้าแฟ้ม เรียงตามเลขที่ และรวมยอดที่นี่</p>'); };
+  const prqHtml = () => { const a = prqs(); return !a.length && !sumAll() ? '' : `<div class="fmBH"><h3>ใบขอให้จ่ายเช็ค PRQ</h3>${a.length ? '' : '<button type="button" class="btn" id="fmMake">ทำ PRQ</button>'}</div>` + (a.length ? `<ul class="fmB">${a.map(b => { const x = FORMS.bill(b); return `<li><button type="button" data-bill="${esc(b.id)}"><b>${esc(x.ref || 'PRQ')}</b><span>${esc(x.t || KINDS.prq.name)}<small>${esc([FORMS.day(x.d)?.long, b.s.f.pay].filter(Boolean).join(' · '))}</small>${differs(b.s) ? '<small class="un">ยอดไม่ตรงกับใบคุม</small>' : ''}</span><i>${esc(x.a)}</i></button></li>`; }).join('')}</ul>` : ''); };
+  const diffHtml = s => differs(s) ? `<p>ยอดไม่ตรงกับใบคุม ${show(sumAll())} บาท</p><button type="button" class="btn" id="fmUse">ใช้ยอดใบคุม</button>` : '';
+  const put = (id, html) => { const el = $(id); if (el && el._h !== html) el.innerHTML = el._h = html; };
   const part = (t, body) => `<details class="fmD"><summary>${t}</summary><div class="fmG">${body}</div></details>`;
   function form() {
     const K = KINDS[kind], s = slip(); if (kind === 'ctrl') s.rows = s.rows.filter(r => FORMS.filled('ctrl', { rows: [r] }).length);
-    $('fmForm').innerHTML = (K.two && !editing ? `<div class="row fmSide"><div class="seg" role="group" aria-label="กระดาษหนึ่งแผ่นมีสองใบ">${['ใบบน', 'ใบล่าง'].map((t, i) => `<button type="button" data-side="${i}" aria-pressed="${side === i}">${t}</button>`).join('')}</div>${side ? '<button type="button" class="btn" id="fmCopy">คัดลอกจากใบบน</button>' : ''}</div>` : '')
+    $('fmForm').innerHTML = (kind === 'prq' ? '<div id="fmDiff"></div>' : '') + (K.two && !editing ? `<div class="row fmSide"><div class="seg" role="group" aria-label="กระดาษหนึ่งแผ่นมีสองใบ">${['ใบบน', 'ใบล่าง'].map((t, i) => `<button type="button" data-side="${i}" aria-pressed="${side === i}">${t}</button>`).join('')}</div>${side ? '<button type="button" class="btn" id="fmCopy">คัดลอกจากใบบน</button>' : ''}</div>` : '')
       + `<div class="fmG">${K.fields.map(x => field(x, s)).join('')}</div>`
       + (kind === 'ctrl' ? billsHtml() : '') + `<div id="fmRows">${rowsHtml(s)}</div>`
       + (K.rides ? `<div class="fmV"><h3>พาหนะที่ใช้เดินทาง</h3>${K.rides.map(([g, l]) => `<fieldset><legend>${g}</legend><div class="chips">${l.map(([k, t]) => `<label><input type="checkbox" data-on="${k}"${s.on[k] ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>${l.filter(x => x[4]).map(([k]) => `<div class="fmC fmO"${s.on[k] ? '' : ' hidden'} data-for="${k}"><label for="fm-x${k}">โปรดระบุ</label><input id="fm-x${k}" data-f="x${k}" type="text" autocomplete="off" value="${esc(s.f['x' + k])}"></div>`).join('')}</fieldset>`).join('')}</div>` : '')
@@ -81,6 +95,7 @@ const FORMPAGE = (() => {
   function sums() {
     const s = slip(), t = kind === 'ctrl' ? FORMS.book(bills, s).total : FORMS.total(kind, s), open = kind === 'ctrl' ? money(s.f.open) : null, mine = FILED.includes(kind), list = mine ? todo() : [];
     $('fmSum').innerHTML = `รวม <b>${show(t)}</b> บาท${open != null ? `<span>คงเหลือ <b>${show(open - t)}</b> บาท</span>` : ''}${list.includes(s) ? '<span class="un">ยังไม่ได้บันทึก</span>' : s.id ? '<span class="in">อยู่ในแฟ้มแล้ว</span>' : ''}`;
+    put('fmPrq', kind === 'ctrl' ? prqHtml() : ''); put('fmDiff', kind === 'prq' ? diffHtml(s) : '');
     const b = $('fmKeep'); if (b.dataset.o) { clearTimeout(b._s); clearTimeout(b._t); delete b.dataset.sure; b.textContent = b.dataset.o; }
     b.hidden = !mine; $('fmPrint').classList.toggle('main', !mine); $('fmDel').hidden = !editing; $('fmNew').hidden = !mine || !!editing || !!list.length || !slips().some(x => x?.id);
   }
@@ -90,18 +105,18 @@ const FORMPAGE = (() => {
     if (wrong()) return; const b = $('fmKeep'), a = slips(), list = todo(), has = s => FORMS.filled(kind, s).length, go = (s, id, t) => { const i = a.indexOf(s); if (side !== i) { side = i; form(); } look(0); say(t); const el = $(id) || $('fmAdd'); el.scrollIntoView({ block: 'center' }); el.focus(); };
     if (!list.length && a.some(s => s?.id)) return flash(b, 'บันทึกแล้ว');
     const bare = list.length ? list.find(s => !has(s)) : slip(); if (bare) return go(bare, 'fm-t-0', 'ใส่รายการก่อนบันทึก');
-    const none = list.find(s => !FORMS.noKey(s.f.no)); if (none) return go(none, 'fm-no', 'ใส่เลขที่ก่อนบันทึก');
+    const none = numbered(kind) && list.find(s => !FORMS.noKey(s.f.no)); if (none) return go(none, 'fm-no', 'ใส่เลขที่ก่อนบันทึก');
     const same = (x, y) => FORMS.noKey(x).toLowerCase() === FORMS.noKey(y).toLowerCase();
     if (a[1] && has(a[0]) && has(a[1]) && !twin(a) && same(a[0].f.no, a[1].f.no)) return go(a[1], 'fm-no', 'ใบล่างใช้เลขที่ซ้ำกับใบบน');
     // เปิดจากแฟ้มแล้วเปลี่ยนเลขที่ คือแก้ใบเดิม ส่วนในฟอร์มถ้าเปลี่ยนเลขที่ คือทำใบใหม่ ใบเดิมจึงไม่ถูกทับ
-    const own = (s, x) => x.find(y => s.id && y.id === s.id && (editing || same(y.s.f.no, s.f.no))), other = (s, x) => x.find(y => y.k === kind && y !== own(s, x) && same(y.s.f.no, s.f.no)), hit = list.find(s => other(s, readBook()));
+    const own = (s, x) => x.find(y => s.id && y.id === s.id && (editing || kind === 'prq' || same(y.s.f.no, s.f.no))), other = (s, x) => x.find(y => FORMS.noKey(s.f.no) && y.k === kind && y !== own(s, x) && same(y.s.f.no, s.f.no)), hit = list.find(s => other(s, readBook()));
     const save = () => {
       const ids = new Map(); let more = '';
       if (!change(x => { for (const s of list) {
         const mine = own(s, x), o = other(s, x), was = !mine && x.find(y => y.id === s.id), to = mine || o || { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), k: kind };
         if (mine && o) x.splice(x.indexOf(o), 1); if (!mine && !o) x.push(to); to.s = plainSlip(s); ids.set(s, to.id); if (was) more = `บันทึกเป็นใบใหม่เลขที่ ${FORMS.noKey(s.f.no)} ใบเลขที่ ${FORMS.noKey(was.s.f.no)} ยังอยู่ในแฟ้ม`;
       } })) return flash(b, 'บันทึกไม่สำเร็จ');
-      for (const [s, id] of ids) { s.id = id; delete s.edited; } navigator.storage?.persist?.().catch(() => {}); keepNow(); sums(); if (more) say(more); flash(b, 'บันทึกแล้ว');
+      for (const [s, id] of ids) { s.id = id; delete s.edited; if (s.pair) kept.pay = { pay: s.f.pay, br: s.rows[0]?.br, s1: s.f.s1 }; } navigator.storage?.persist?.().catch(() => {}); keepNow(); sums(); if (more) say(more); flash(b, 'บันทึกแล้ว');
     };
     if (!hit) return save(); if (!b.dataset.sure) say(`มีเลขที่ ${FORMS.noKey(hit.f.no)} ในแฟ้มแล้ว`); again(b, 'กดอีกครั้งเพื่อแทน', save);
   }
@@ -131,11 +146,11 @@ const FORMPAGE = (() => {
   }
   const fileName = (ext, page = '') => { const d = FORMS.day(slips()[0].f.date); return `${KINDS[kind].name}${d ? `_${d.d}-${d.m}-${d.y}` : ''}${page}.${ext}`; };
 
-  async function open(k, b) {
-    if ($('formw').open) keepNow(); editing = b ? [{ ...plainSlip(b.s), id: b.id }] : null; bills = readBook(); kind = k; side = 0; clearTimeout($('fmX')._s); delete $('fmX').dataset.sure; $('fmX').textContent = b ? 'กลับ' : 'ปิด'; base = little = null; $('fmH').textContent = KINDS[k].name; $('fmWait').hidden = false; $('fmWait').textContent = 'กำลังเปิดฟอร์ม…'; $('formw').classList.remove('see', 'zoom'); $('fmPaper').width = 1;
+  async function open(k, b, back) {
+    if ($('formw').open) keepNow(); editing = b ? [{ ...plainSlip(b.s), id: b.id }] : null; bills = readBook(); kind = k; side = 0; clearTimeout($('fmX')._s); delete $('fmX').dataset.sure; home = !!(b || back); $('fmX').textContent = home ? 'กลับ' : 'ปิด'; base = little = null; $('fmH').textContent = KINDS[k].name; $('fmWait').hidden = false; $('fmWait').textContent = 'กำลังเปิดฟอร์ม…'; $('formw').classList.remove('see', 'zoom'); $('fmPaper').width = 1;
     // ใบที่ยังไม่ได้เริ่มกรอก ใช้วันนี้และเลขที่ถัดจากในแฟ้มเสมอ
     if (!editing && FILED.includes(k)) resume();
-    if (!editing) slips().forEach((s, i, a) => { if (!s || s.id) return; if (FILED.includes(k) && (s.f.no || '') === (s.auto || '')) s.auto = s.f.no = FORMS.nextNo(i ? a[0].f.no : lastNo()); if (!used(s) && !FORMS.filled(k, s).length) s.f.date = today(); recall(k, s); });
+    if (!editing) slips().forEach((s, i, a) => { if (!s || s.id) return; if (numbered(k) && (s.f.no || '') === (s.auto || '')) s.auto = s.f.no = FORMS.nextNo(i ? a[0].f.no : lastNo()); if (!used(s) && !FORMS.filled(k, s).length) s.f.date = today(); recall(k, s); if (k === 'prq') pair(s); });
     look(0); $('fmPaper').setAttribute('aria-label', `ตัวอย่าง${KINDS[k].name}ตามที่กรอก`); form(); ready(); if (!$('formw').open) $('formw').showModal(); $('fmForm').scrollTop = $('fmSee').scrollTop = 0;
     try {
       bases[k] ??= script('forms-data.js?v=d9218917').then(() => picture(FORM_DATA[k])); const [i] = await Promise.all([bases[k], face()]); if (kind !== k) return;
@@ -188,6 +203,8 @@ const FORMPAGE = (() => {
     const b = e.target.closest('button'); if (!b) return; const s = slip();
     if (b.dataset.side) { side = +b.dataset.side; form(); $('fmForm').querySelector(`[data-side="${side}"]`).focus(); }
     else if (b.dataset.bill) { const x = readBook().find(y => y.id === b.dataset.bill); if (x) open(x.k, x); else form(); }
+    else if (b.id === 'fmMake') open('prq', null, true);
+    else if (b.id === 'fmUse') { (s.rows[0] ??= {}).a = s.pair.a = show(sumAll()); touch(); form(); keep(); $('fm-a-0').focus(); }
     else if (b.id === 'fmEmpty') again(b, `กดอีกครั้งเพื่อลบทั้ง ${bills.length} ใบ`, () => { change(x => x.splice(0)); form(); });
     else if (b.id === 'fmClear') again(b, 'กดอีกครั้งเพื่อล้าง', clear);
     else if (b.id === 'fmCopy') { slips()[1] = plainSlip(slips()[0]); form(); keep(); $('fmForm').querySelector('[data-side="1"]').focus(); }
@@ -197,7 +214,7 @@ const FORMPAGE = (() => {
   $('fmLook').addEventListener('click', e => { const b = e.target.closest('button'); if (b) look([...$('fmLook').children].indexOf(b)); });
   $('fmZoom').addEventListener('click', () => { const on = $('formw').classList.toggle('zoom'); $('fmZoom').textContent = on ? 'ย่อ' : 'ขยาย'; paint(); });
   // ปิดบิลที่เปิดจากแฟ้มแล้วกลับไปที่ใบคุม ถ้าแก้แล้วยังไม่บันทึกให้ยืนยันก่อนทิ้ง
-  const leave = () => { if (!editing) return $('formw').close(); const { id, edited } = editing[0], back = () => { open('ctrl'); $('fmForm').querySelector(`[data-bill="${id}"]`)?.focus(); }; if (edited) again($('fmX'), 'ทิ้งที่แก้?', back); else back(); };
+  const leave = () => { if (!home) return $('formw').close(); const { id, edited } = slips()[0], back = () => { open('ctrl'); ($('fmForm').querySelector(`[data-bill="${id}"]`) || $('fmMake'))?.focus(); }; if (editing && edited) again($('fmX'), 'ทิ้งที่แก้?', back); else back(); };
   $('fmX').addEventListener('click', leave); $('formw').addEventListener('cancel', e => { if (e.target === $('formw')) { e.preventDefault(); leave(); } });
   const clear = () => { kept.d[kind] = [fresh(kind)]; side = 0; keepNow(); form(); $('fmForm').scrollTop = 0; };
   $('fmKeep').addEventListener('click', store);
@@ -209,7 +226,7 @@ const FORMPAGE = (() => {
     for (const s of slips()) if (s?.id && !bills.some(b => b.id === s.id)) { delete s.id; delete s.edited; } sums();
   });
   addEventListener('beforeunload', e => { if ($('formw').open && editing?.[0].edited) e.preventDefault(); });
-  $('formw').addEventListener('close', () => { keepNow(); $('fmZoom').textContent = 'ขยาย'; editing = null; folder(); $('formList').querySelector(`[data-k="${kind}"]`)?.focus({ preventScroll: true }); });
+  $('formw').addEventListener('close', () => { keepNow(); $('fmZoom').textContent = 'ขยาย'; editing = null; home = false; folder(); $('formList').querySelector(`[data-k="${kind}"]`)?.focus({ preventScroll: true }); });
   $('fmPrint').addEventListener('click', e => job(e.currentTarget, 'กำลังเตรียม…', 'พิมพ์', 'พิมพ์ไม่สำเร็จ', print));
   $('fmPdf').addEventListener('click', e => job(e.currentTarget, 'กำลังสร้าง…', 'บันทึกแล้ว', 'บันทึกไม่สำเร็จ', async () => hand([new Blob([FORMS.pdf(await Promise.all((await full('image/jpeg')).map(async b => new Uint8Array(await b.arrayBuffer()))), W, H)], { type: 'application/pdf' }), fileName('pdf')])));
   $('fmPic').addEventListener('click', e => job(e.currentTarget, 'กำลังสร้าง…', 'บันทึกแล้ว', 'บันทึกไม่สำเร็จ', async () => { const a = await full('image/png'); return hand(...a.map((b, i) => [b, fileName('png', a.length > 1 ? `_แผ่น${i + 1}` : '')])); }));
