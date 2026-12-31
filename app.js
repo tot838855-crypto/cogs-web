@@ -923,9 +923,10 @@ function shelfPage() {
 }
 function shelfList() {
   const words = $('fQ').value.toLowerCase().split(/\s+/).filter(Boolean), hit = (f, c) => { const t = `${f[1]} ${f[2]} ${SHELF.kindOf(f)} ${c}${f[4] ? ' ใหม่' : ''}`.toLowerCase(); return words.every(w => t.includes(w)); };
+  const some = FORMPAGE.cards(shelf.dir, words, !fCat);
   $('fList').innerHTML = shelf.cats.filter(([c]) => !fCat || c === fCat).map(([c, a]) => [c, a.filter(f => hit(f, c))]).filter(([, a]) => a.length).map(([c, a]) =>
     `<section><h2>${esc(c)}</h2><ul class="files">${a.map(f => [f, SHELF.links(f), esc(SHELF.kindOf(f))]).map(([f, l, k]) => `<li><a class="file" href="${esc(l.view)}" target="_blank" rel="noopener noreferrer" data-f="${esc(f[0])}"><span class="ph" data-k="${k}"><img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(l.cover)}"></span><b>${esc(f[1])}</b><small>${k}${f[4] ? '<span class="new">ใหม่</span>' : ''}</small></a></li>`).join('')}</ul></section>`).join('')
-    || `<p class="none">ไม่พบไฟล์ชื่อนี้${fCat ? 'ในหมวดนี้' : ''}</p>`;
+    || (some ? '' : `<p class="none">ไม่พบไฟล์ชื่อนี้${fCat ? 'ในหมวดนี้' : ''}</p>`);
 }
 // ไฟล์ที่ไม่มีภาพหน้าปก ใช้ปกสำรองที่บอกชนิดไฟล์
 $('fList').addEventListener('error', e => { if (e.target.matches?.('.ph img')) e.target.remove(); }, true);
@@ -1154,16 +1155,21 @@ async function save(b, rs, name) {
 $('xlsx').addEventListener('click', e => { const r = rec(); save(e.currentTarget, [r], `COGS_${r.start ? r.start + '_' + r.end : 'report'}.xlsx`); });
 $('xlsxAll').addEventListener('click', e => save(e.currentTarget, [...recs.values()].filter(r => r.center === rec().center).sort(byDate), 'COGS_ทุกรอบ.xlsx'));
 
-// บันทึกตารางสรุปเป็นรูป: ไอโฟนเปิดหน้าแชร์ให้กด "บันทึกรูปภาพ" ลงคลังภาพได้ เครื่องอื่นดาวน์โหลดเลย
+// ส่งไฟล์ให้ผู้ใช้: ไอโฟนเปิดหน้าแชร์ให้กด "บันทึกรูปภาพ" ลงคลังภาพได้ เครื่องอื่นดาวน์โหลดเลย
+const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent);
+async function hand(data, name) {
+  const file = ios() && new File([data], name, { type: data.type });
+  if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return 'เรียบร้อย'; }
+  await (downloads || plain).save({ filename: name, data }); return '';
+}
+// บันทึกตารางสรุปเป็นรูป
 $('sumPic').addEventListener('click', async () => {
-  const r = rec(), b = $('sumPicT'), ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent); if ($('sumPic').disabled) return;
+  const r = rec(), b = $('sumPicT'); if ($('sumPic').disabled) return;
   $('sumPic').disabled = true; flash(b, 'กำลังสร้างรูป…');
   try {
     const data = await SUMPIC.draw({ name: r.center || 'ตารางสรุป', when: span(r), note: isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : '', saleL: saleL(r), sale: A.sale ? b2(A.sale) : 'ยังไม่ใส่', cols: ['Actual Baht', 'Actual%', 'Target'],
       rows: A.lines.map(l => ({ name: ROW[l.key], baht: b2(l.baht), pct: pc(l.pct), target: l.target + '%', state: mark(l), main: l.key === 'total' })) });
-    const name = `COG_${[r.center, r.start, r.end].filter(Boolean).join('_').replace(/[\\/:*?"<>|]+/g, ' ')}.png`, file = ios && new File([data], name, { type: 'image/png' });
-    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); flash(b, 'เรียบร้อย'); }
-    else { await downloads.save({ filename: name, data }); flash(b, 'บันทึกรูปแล้ว'); }
+    flash(b, await hand(data, `COG_${[r.center, r.start, r.end].filter(Boolean).join('_').replace(/[\\/:*?"<>|]+/g, ' ')}.png`) || 'บันทึกรูปแล้ว');
   } catch (e) { flash(b, e?.code === 'declined' || e?.name === 'AbortError' ? 'ยกเลิกแล้ว' : 'บันทึกรูปไม่สำเร็จ'); }
   $('sumPic').disabled = false;
 });
@@ -1173,6 +1179,10 @@ $('del').addEventListener('click', e => again(e.currentTarget, `กดอีก�
 }));
 addEventListener('claude:export', e => A && e.detail.setRows('#list', A.items.map(i => Object.fromEntries(COLS.map(([k, t]) => [t, i[k]])))));
 
+FORMPAGE.use({ flash, again, hand });
+
+// นอก Claude ใช้การดาวน์โหลดของเบราว์เซอร์ตามปกติ
+const plain = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); } };
 const boot = d => {
   try { const n = localStorage.getItem('cogs-web:rank'); if (['10', '20', '30', '0'].includes(n)) rankN = +n; } catch {}
   try { setLink(JSON.parse(localStorage.getItem(LINK) || 'null')); } catch {}
@@ -1181,8 +1191,6 @@ const boot = d => {
   if (d?.q) $('q').value = d.q; if (d?.fv) $('fv').value = d.fv;
   store.start(() => { const f = document.activeElement?.id; render(); if (f && document.activeElement?.id !== f) $(f)?.focus({ preventScroll: true }); });
   loadShared();
-  // นอก Claude ใช้การดาวน์โหลดของเบราว์เซอร์ตามปกติ
-  const plain = { save: async ({ filename, data }) => { const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000); } };
   (window.claude?.use ? window.claude.use('downloads') : Promise.resolve(plain)).then(x => { downloads = x; $('xlsx').hidden = $('sumPic').hidden = !x; if (A) compare([...recs.values()].filter(r => r.center === rec().center).sort(byDate)); }).catch(() => {});
 };
 const hot = window.claude?.hot;

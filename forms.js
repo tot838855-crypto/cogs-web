@@ -1,0 +1,142 @@
+/* ฟอร์มเบิกเงินของร้าน: พิมพ์ในเว็บ แล้วได้ใบหน้าตาเดียวกับฟอร์มจริง (A4 300 dpi)
+   ภาพฟอร์มเปล่าอยู่ใน forms-data.js แบบเข้ารหัส กุญแจมาจากรหัสโฟลเดอร์แบบเดียวกับรายชื่อไฟล์ร้าน (files.js)
+   ไฟล์นี้มีแค่ตำแหน่งช่องกับวิธีคิดเลข ตำแหน่งเป็นพิกเซลบนภาพ 2481 × 3508 */
+const FORMS = (() => {
+  const W = 2481, H = 3508;
+  /* ---------- เงิน ตัวหนังสือ วันที่ (คิดเป็นสตางค์ ไม่มีเศษเพี้ยน) ---------- */
+  const thai = s => String(s ?? '').replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0xe50);
+  const money = s => { const t = thai(s).replace(/[,\s฿]/g, ''); return /^(\d+\.?\d*|\.\d+)$/.test(t) && t.length < 14 ? Math.round(+(t + 'e2')) : null; };
+  const split = c => [Math.floor(Math.abs(c) / 100).toLocaleString('en-US').replace(/^/, c < 0 ? '-' : ''), String(Math.abs(c) % 100).padStart(2, '0')];
+  const show = c => c == null ? '' : split(c).join('.');
+  const DIGIT = ['', 'หนึ่ง', 'สอง', 'สาม', 'สี่', 'ห้า', 'หก', 'เจ็ด', 'แปด', 'เก้า'], PLACE = ['', 'สิบ', 'ร้อย', 'พัน', 'หมื่น', 'แสน'];
+  function read(n) {
+    if (n >= 1e6) return read(Math.floor(n / 1e6)) + 'ล้าน' + (n % 1e6 ? read6(n % 1e6, true) : '');
+    return read6(n, false);
+  }
+  function read6(n, more) {
+    const s = String(n); let o = '';
+    [...s].forEach((c, i) => {
+      const p = s.length - 1 - i, d = +c; if (!d) return;
+      o += (p === 0 && d === 1 && (more || s.length > 1) ? 'เอ็ด' : p === 1 && d === 1 ? '' : p === 1 && d === 2 ? 'ยี่' : DIGIT[d]) + PLACE[p];
+    });
+    return o;
+  }
+  const words = c => { if (!c) return ''; const b = Math.floor(c / 100), s = c % 100; return (b ? read(b) + 'บาท' : '') + (s ? read(s) + 'สตางค์' : 'ถ้วน'); };
+  const MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  // ฟอร์มของบริษัทใช้ปี พ.ศ. (ใบสำคัญเลขที่ขึ้นต้นด้วย 25)
+  const day = iso => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(iso ?? ''); return m && { d: m[3], m: m[2], y: String(+m[1] + 543), long: `${+m[3]} ${MON[m[2] - 1]} ${+m[1] + 543}`, short: `${m[3]}/${m[2]}/${String(+m[1] + 543).slice(2)}` }; };
+
+  /* ---------- ช่องในแต่ละฟอร์ม ----------
+     fields/more = [ชื่อช่อง, ป้าย, ชนิด, กว้างกี่ส่วนใน 6 หรือ [จอใหญ่, มือถือ]]  cols = ช่องในแต่ละรายการ  sign = ชื่อใต้ช่องลายเซ็น */
+  const HEAD = [['code', 'รหัสสถานที่', 'text', [2, 3]], ['no', 'เลขที่', 'text', [2, 3]], ['date', 'วันที่', 'date', [2, 6]], ['branch', 'บริษัท / สาขา', 'text', 3], ['dept', 'หน่วยงาน', 'text', 3], ['name', 'ชื่อผู้เบิก', 'text', 6]];
+  const ACC = [['gl', 'บัญชีใหญ่', 'text', 2], ['sub', 'บัญชีย่อย', 'text', 2], ['ref', 'อ้างถึง', 'text', 2]];
+  const RIDES = [
+    ['รถยนต์ เบนซิน', [['b1', 'ไม่เกิน 1200cc', 1525, 400], ['b2', '1200cc', 1800, 400], ['b3', '1500cc', 1981, 400], ['b4', '1600cc', 2168, 400], ['b5', '1800cc', 1525, 466], ['b6', '2000cc', 1800, 466], ['b7', '2200cc', 1981, 466], ['b8', '2400cc', 2168, 469], ['b9', 'เกินกว่า 2400cc', 1525, 531], ['b0', 'อื่น ๆ', 1829, 531, 2094, 560, 262]]],
+    ['รถยนต์ ดีเซล', [['d1', 'รถเก๋ง', 1525, 666], ['d2', 'รถกระบะ', 1763, 666], ['d3', 'รถตู้', 2021, 666], ['d0', 'อื่น ๆ', 1525, 728, 1798, 757, 328]]],
+    ['รถยนต์ LPG/NGV', [['g1', 'LPG', 1775, 863], ['g2', 'NGV', 1990, 863]]],
+    ['รถจักรยานยนต์ 2 จังหวะ', [['m1', 'ไม่เกิน 120cc', 1807, 994], ['m2', '120cc', 2053, 994], ['m3', '150cc', 2221, 994], ['m4', 'เกิน 150cc', 1807, 1056]]],
+    ['รถจักรยานยนต์ 4 จังหวะ', [['n1', 'ไม่เกิน 125cc', 1807, 1125], ['n2', '125cc', 2053, 1125], ['n3', 'เกิน 125cc', 2199, 1125], ['n0', 'อื่น ๆ', 1807, 1188, 2068, 1215, 222]]],
+    ['อื่น ๆ', [['e1', 'รถยนต์ไฟฟ้าส่วนบุคคล', 1516, 1253], ['e2', 'รถไฟฟ้า (BTS/MRT)', 1978, 1256], ['e3', 'รถไฟโดยสาร', 1516, 1322], ['e4', 'เรือโดยสาร', 1857, 1322], ['e0', 'อื่น ๆ', 1516, 1388, 1798, 1412, 370]]]];
+  // [ชื่อ, ป้าย, กล่อง x, y, ช่องเขียน x, y, กว้าง] ใส่จำนวนฉบับ = ติ๊กให้เอง
+  const PAPERS = [['po', 'ใบสั่งซื้อ', 306, 1271, 458, 1297, 42], ['inv', 'ใบส่งของ/ใบกำกับภาษี', 802, 1264, 1077, 1297, 52], ['rc', 'ใบเสร็จรับเงิน', 304, 1343, 502, 1386, 38], ['oth', 'อื่น ๆ', 806, 1358, 992, 1385, 180]];
+  const KINDS = {
+    cash: { name: 'ใบเบิกเงินสดย่อย', two: 1633, max: 6, fields: HEAD, cols: [['t', 'รายการ', 'text', [4, 6]], ['a', 'จำนวนเงิน', 'money', [2, 6]], ...ACC], sign: [['s1', 'ผู้เบิกเงิน'], ['s2', 'ผู้อนุมัติ'], ['s3', 'ผู้ตรวจสอบ'], ['s4', 'ผู้รับเงิน']] },
+    ride: { name: 'ใบเบิกค่าพาหนะ', two: 1729, max: 3, fields: [...HEAD, ['from', 'จุดเริ่มต้นเดินทาง', 'text', 6], ['to', 'ปลายทาง', 'text', 4], ['km', 'ระยะทาง (กม.)', 'num', 2]], cols: [['t', 'รายการ', 'text', [4, 6]], ['a', 'จำนวนเงิน', 'money', [2, 6]]], rides: RIDES, sign: [['s1', 'ผู้เบิกเงิน'], ['s2', 'ผู้อนุมัติ'], ['s3', 'ผู้ตรวจสอบ'], ['s4', 'ผู้รับเงิน']] },
+    ctrl: { name: 'ใบคุมเงินสดย่อย', max: 31, fields: [['branch', 'สาขา', 'text', [4, 6]], ['date', 'วันที่', 'date', [2, 6]], ['open', 'เงินสดย่อยตั้งต้น', 'money', 6, 'ใส่แล้วเว็บคิดยอดเงินคงเหลือให้ทุกแถว']], cols: [['d', 'วันที่จ่ายเงิน', 'date', 3], ['a', 'จำนวนเงิน', 'money', 3], ['t', 'รายการ', 'text', 6], ...ACC], moreT: 'ข้อมูลเช็ค', more: [['bank', 'ออกเช็คธนาคาร', 'text', 3], ['bankBr', 'สาขาธนาคาร', 'text', 3], ['chq', 'เลขที่เช็ค', 'text', 3], ['chqDate', 'ลงวันที่', 'date', 3]], sign: [['s1', 'ผู้ออกเอกสาร'], ['s2', 'ผู้ตรวจสอบ'], ['s3', 'ผู้อนุมัติ'], ['s4', 'ผู้บันทึกบัญชี']] },
+    prq: { name: 'ใบขอให้จ่ายเช็ค PRQ', max: 6, fields: [['date', 'วันที่', 'date', 3], ['no', 'ใบขอเลขที่', 'text', 3], ['dept', 'จากหน่วยงาน', 'text', 6], ['pay', 'จ่ายเช็คให้แก่', 'text', [4, 6]], ['want', 'ต้องการเช็ควันที่', 'date', [2, 6]]], cols: [['t', 'เพื่อชำระค่า', 'text', 6], ['br', 'สำหรับสาขา / หน่วยงาน', 'text', 3], ['a', 'จำนวนเงิน', 'money', 3]], papers: PAPERS, sign: [['s1', 'ผู้ขอเช็ค'], ['s1d', 'วันที่ผู้ขอเช็คลงชื่อ', 'date'], ['s2', 'ผู้อนุมัติ'], ['s2d', 'วันที่ผู้อนุมัติลงชื่อ', 'date']] } };
+  const COMMON = ['code', 'branch', 'dept', 'name'];
+
+  const filled = (kind, s) => (s.rows || []).filter(r => KINDS[kind].cols.some(([k]) => k !== 'd' && String(r[k] ?? '').trim()));
+  const total = (kind, s) => filled(kind, s).reduce((t, r) => t + (money(r.a) || 0), 0);
+
+  /* ---------- วางตัวหนังสือ ----------
+     คืนรายการ { t, x, y (เส้นฐาน), w (กว้างสุด), s (ขนาด), a: 'l' | 'c' | 'r', h (สูงของช่อง ถ้าขึ้นสองบรรทัดได้) } หรือ { tick: [x, y, ขนาด] } */
+  function ops(kind, slips) {
+    const o = [];
+    slips.forEach((s, side) => {
+      if (!s) return;
+      const f = s.f || {}, on = s.on || {}, dy = side ? KINDS[kind].two : 0, rows = filled(kind, s).slice(0, KINDS[kind].max), sum = total(kind, s);
+      const put = (t, x, y, w, z = 46, a = 'l', h) => { t = String(t ?? '').trim(); if (t) o.push({ t, x, y: y + dy, w, s: z, a, ...(h && { h }) }); };
+      const mid = (a, b, z) => (a + b) / 2 + z * .32, tick = (x, y, z = 42) => o.push({ tick: [x, y + dy, z] });
+      const boxes = (t, xs, y, z = 56) => [...String(t ?? '')].slice(0, xs.length).forEach((c, i) => put(c, xs[i], y, 60, z, 'c'));
+      const cash = (c, r, m, y, z = 46) => { if (c == null) return; const [b, st] = split(c); put(b, r, y, 380, z, 'r'); put(st, m, y, 90, z, 'c'); };
+      const name = (t, x, y, w) => t?.trim() && put(`( ${t.trim()} )`, x, y, w, 40, 'c'), date = day(f.date), six = date ? date.d + date.m + date.y.slice(2) : '';
+      if (kind === 'cash') {
+        boxes(thai(f.code).replace(/\s/g, ''), [476, 549, 623], 461); put(f.no, 1822, 448, 410); boxes(six, [1889, 1951, 2014, 2076, 2138, 2200], 545);
+        put(f.branch, 455, 558, 1020); put(f.dept, 455, 641, 1020); put(f.name, 455, 738, 1020);
+        const Y = [1000, 1071, 1143, 1214, 1285, 1357, 1428];
+        rows.forEach((r, i) => { const y = mid(Y[i], Y[i + 1], 40) + 4, h = Y[i + 1] - Y[i]; put(i + 1, 294, y, 200, 40, 'c'); put(r.t, 458, y, 630, 40, 'l', h); put(r.gl, 1198, y, 176, 40, 'c'); put(r.sub, 1391, y, 176, 40, 'c'); put(r.ref, 1607, y, 222, 40, 'c'); cash(money(r.a), 2212, 2294, y, 42); });
+        if (sum) { put(`( ${words(sum)} )`, 938, mid(1428, 1521, 44), 1530, 44, 'c'); cash(sum, 2212, 2294, mid(1428, 1521, 48), 48); }
+        name(f.s1, 404, 1705, 480); name(f.s2, 977, 1705, 600); name(f.s3, 1511, 1705, 410); name(f.s4, 2041, 1705, 600);
+      }
+      if (kind === 'ride') {
+        put(f.code, 292, 281, 580); put(f.no, 1050, 288, 350); boxes(six, [1077, 1139, 1204, 1270, 1336, 1405], 411, 52);
+        put(f.branch, 336, 371, 530); put(f.dept, 260, 456, 605); put(f.name, 232, 543, 625); put(f.from, 608, 630, 745); put(f.to, 464, 750, 425); put(f.km, 1280, 750, 200, 46, 'c');
+        const Y = [976, 1090, 1211, 1328];
+        rows.forEach((r, i) => { const y = mid(Y[i], Y[i + 1], 46), h = Y[i + 1] - Y[i]; put(i + 1, 134, y, 100, 46, 'c'); put(r.t, 212, y, 790, 46, 'l', h); cash(money(r.a), 1326, 1401, y); });
+        if (sum) cash(sum, 1326, 1401, mid(1328, 1449, 48), 48);
+        for (const [, list] of RIDES) for (const [k, , x, y, tx, ty, w] of list) if (on[k]) { tick(x, y); if (tx) put(f['x' + k], tx, ty, w, 38); }
+        name(f.s1, 364, 1630, 560); name(f.s2, 957, 1630, 560); name(f.s3, 1545, 1630, 550); name(f.s4, 2125, 1630, 550);
+      }
+      if (kind === 'ctrl') {
+        put(f.branch, 912, 698, 545); put(date?.long, 1812, 698, 600);
+        const open = money(f.open), y0 = i => 896 + i * 64.03; let left = open;
+        rows.forEach((r, i) => {
+          const y = mid(y0(i), y0(i + 1), 36) + 3, c = money(r.a); put(i + 1, 160, y, 120, 36, 'c'); put(day(r.d)?.short, 365, y, 260, 36, 'c'); put(r.t, 518, y, 688, 36, 'l', 64);
+          put(r.gl, 1296, y, 144, 36, 'c'); put(r.sub, 1452, y, 146, 36, 'c'); put(r.ref, 1610, y, 146, 36, 'c'); cash(c, 1945, 2012, y, 38);
+          if (open != null && c != null) { left -= c; cash(left, 2322, 2388, y, 38); }
+        });
+        const y = mid(2883, 2941, 42); if (sum) { cash(sum, 1945, 2012, y, 42); if (open != null) cash(left, 2322, 2388, y, 42); }
+        put(f.bank, 526, 3094, 330, 40, 'c'); put(f.bankBr, 949, 3094, 295, 40, 'c'); put(f.chq, 1436, 3094, 380, 40, 'c'); put(day(f.chqDate)?.long, 1912, 3094, 285, 40, 'c');
+        name(f.s1, 298, 3345, 380); name(f.s2, 769, 3345, 500); name(f.s3, 1362, 3345, 620); name(f.s4, 2065, 3345, 700);
+      }
+      if (kind === 'prq') {
+        put(date?.long, 1575, 420, 235, 40, 'c'); put(f.no, 1890, 424, 420, 40); put(f.dept, 1580, 519, 720, 40); put(f.pay, 500, 628, 1180, 46); put(day(f.want)?.long, 2117, 676, 390, 46, 'c');
+        const y0 = i => 778 + i * 66;
+        rows.forEach((r, i) => { const y = mid(y0(i), y0(i + 1), 38) + 3, c = money(r.a); put(r.t, 385, y, 1135, 38, 'l', 66); put(r.br, 1723, y, 350, 36, 'c'); put(show(c), 2285, y, 350, 40, 'r'); });
+        if (sum) { put(words(sum), 962, mid(1174, 1240, 38) + 3, 1130, 38, 'c'); put(show(sum), 2285, mid(1174, 1240, 42) + 2, 350, 42, 'r'); }
+        for (const [k, , x, y, tx, ty, w] of PAPERS) { if (on[k] || String(f['x' + k] ?? '').trim()) tick(x, y); put(f['x' + k], tx, ty, w, 38, 'c'); }
+        put(f.s1, 1580, 1313, 190, 40, 'c'); put(day(f.s1d)?.long, 1564, 1383, 228, 38, 'c'); put(f.s2, 2028, 1306, 375, 40, 'c'); put(day(f.s2d)?.long, 1938, 1383, 240, 38, 'c');
+      }
+    });
+    return o;
+  }
+
+  /* ---------- วาดลงภาพ ---------- */
+  const INK = '#14286e', FACE = '"Sarabun","TH Sarabun New","Noto Sans Thai","IBM Plex Sans Thai",sans-serif', font = s => `500 ${s}px ${FACE}`;
+  const cutter = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
+  const pieces = t => cutter ? Array.from(cutter.segment(t), x => x.segment) : t.match(/[^ ]+ ?| /g) || [t];
+  // ยาวเกินช่อง: ย่อก่อน ถ้ายังไม่พอและช่องขึ้นสองบรรทัดได้ก็แบ่งครึ่ง สุดท้ายบีบให้พอดี ไม่มีทางล้นเส้นตาราง
+  function lay(g, o) {
+    const fit = (t, s, min) => { g.font = font(s); while (s > min && g.measureText(t).width > o.w) g.font = font(--s); return s; };
+    const s = fit(o.t, o.s, Math.round(o.s * (o.h ? .74 : .6))); if (!o.h || g.measureText(o.t).width <= o.w) return [{ ...o, s }];
+    const p = pieces(o.t); let a = '', best = null;
+    for (let i = 0; i < p.length - 1; i++) { a += p[i]; const b = p.slice(i + 1).join(''), m = Math.max(g.measureText(a).width, g.measureText(b).width); if (!best || m < best.m) best = { m, a: a.trim(), b: b.trim() }; }
+    if (!best) return [{ ...o, s }];
+    const z = Math.min(Math.round(o.h * .4), o.s), s2 = Math.min(fit(best.a, z, 22), fit(best.b, z, 22)), c = o.y - o.s * .32 + 1, gap = s2 * 1.12;
+    return [{ ...o, t: best.a, s: s2, y: c - gap / 2 + s2 * .32 }, { ...o, t: best.b, s: s2, y: c + gap / 2 + s2 * .32 }];
+  }
+  function draw(g, k, base, list) {
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, W * k, H * k); g.drawImage(base, 0, 0, Math.round(W * k), Math.round(H * k)); g.setTransform(k, 0, 0, k, 0, 0);
+    g.fillStyle = g.strokeStyle = INK; g.textBaseline = 'alphabetic'; g.lineCap = g.lineJoin = 'round';
+    for (const o of list) {
+      if (o.tick) { const [x, y, z] = o.tick; g.lineWidth = z * .15; g.beginPath(); g.moveTo(x + z * .2, y + z * .5); g.lineTo(x + z * .44, y + z * .78); g.lineTo(x + z * 1.02, y - z * .04); g.stroke(); continue; }
+      for (const l of lay(g, o)) { g.font = font(l.s); g.textAlign = { l: 'left', c: 'center', r: 'right' }[l.a]; g.fillText(l.t, l.x, l.y, l.w); }
+    }
+  }
+  // PDF หน้าเดียว A4 จากภาพ JPEG
+  function pdf(jpg, w, h) {
+    const parts = [], at = []; let n = 0;
+    const add = x => { const b = typeof x === 'string' ? Uint8Array.from(x, c => c.charCodeAt(0)) : x; parts.push(b); n += b.length; }, obj = (i, ...x) => { at[i] = n; add(`${i} 0 obj\n`); x.forEach(add); add('\nendobj\n'); };
+    const page = 'q 595.276 0 0 841.89 0 0 cm /I Do Q';
+    add('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'); obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>');
+    obj(3, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.276 841.89]/Resources<</XObject<</I 5 0 R>>>>/Contents 4 0 R>>'); obj(4, `<</Length ${page.length}>>\nstream\n${page}\nendstream`);
+    obj(5, `<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`, jpg, '\nendstream');
+    const x = n; add(`xref\n0 6\n0000000000 65535 f \n${at.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF\n`);
+    const out = new Uint8Array(n); let p = 0; for (const b of parts) { out.set(b, p); p += b.length; } return out;
+  }
+  const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), aes = async (dir, use) => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode('forms:' + dir)), 'AES-GCM', false, [use]);
+  const unlock = async (dir, [i, d]) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(i) }, await aes(dir, 'decrypt'), un64(d)));
+  return { W, H, KINDS, COMMON, money, split, show, words, day, filled, total, ops, draw, lay, pdf, unlock, aes };
+})();
+if (typeof module !== 'undefined') module.exports = FORMS;
