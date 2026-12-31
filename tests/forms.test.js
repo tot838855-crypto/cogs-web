@@ -27,6 +27,24 @@ test('ใบคุมเงินสดย่อย: ยอดคงเหลื
   const rows = [{ t: 'ก', a: '100' }, { t: 'ข', a: '50.25' }], t = texts('ctrl', [{ f: { open: '1,000' }, rows }]);
   for (const x of ['900', '849', '75', '150', '25']) assert.ok(t.includes(x), x); assert.ok(!texts('ctrl', [{ f: {}, rows }]).includes('849'));
 });
+const B = (no, a, x = {}) => ({ id: 'b' + no + (x.k || ''), k: x.k || 'cash', s: { f: { no, date: x.d || '2026-12-01', ...x.f }, on: {}, rows: x.rows || [{ t: 'ค่า ' + no, a }] } });
+test('แฟ้ม: หนึ่งบิลหนึ่งแถว เรียงเลขที่น้อยไปมาก รวมทุกบิล', () => {
+  const b = F.book([B('10', '100'), B('2', '50.25'), B('', '1'), B('๓', '30', { k: 'ride' }), B('1', '20')], { f: { open: '1000' }, rows: [{ t: 'บิลเขียนมือ', a: '5', ref: '4' }, {}] });
+  assert.deepEqual(b.list.map(r => r.ref), ['1', '2', '๓', '4', '10', '']); assert.equal(b.total, 20625); assert.equal(b.pages.length, 1);
+  const t = texts('ctrl', b.pages); for (const x of ['206', '25', '980', '793', '75']) assert.ok(t.includes(x), x);
+  assert.deepEqual(F.book([B('PC-0010/2569', '1'), B('PC-0009/2569', '1')], { f: {}, rows: [] }).list.map(r => r.ref), ['PC-0009/2569', 'PC-0010/2569']);
+  assert.deepEqual(F.book([], { f: {}, rows: [] }).pages.map(p => p.rows.length), [0]);
+});
+test('แฟ้ม: บิลที่มีหลายรายการรวมเป็นแถวเดียว', () => {
+  const r = F.bill(B('7', '', { rows: [{ t: 'น้ำแข็ง', a: '100', gl: '5210', sub: '1' }, {}, { t: 'ถุง', a: '50.5', gl: '5210', sub: '2' }] })); assert.deepEqual([r.t, r.a, r.gl, r.sub, r.ref], ['น้ำแข็ง, ถุง', '150.50', '5210', '1, 2', '7']);
+  assert.equal(F.bill(B('8', '', { k: 'ride', f: { from: 'ก', to: 'ข' }, rows: [{ a: '40' }] })).t, 'ค่าพาหนะ ก - ข');
+  const long = F.bill(B('9', '', { rows: Array.from({ length: 6 }, (_, i) => ({ t: 'ค่าอุปกรณ์สำนักงานชิ้นที่ ' + i, a: '1' })) })); assert.ok(long.t.length < 100 && / และอีก \d รายการ$/.test(long.t)); assert.equal(long.a, '6');
+});
+test('แฟ้ม: เกิน 31 บิลขึ้นแผ่นใหม่ ลำดับและยอดต่อเนื่อง', () => {
+  const b = F.book(Array.from({ length: 70 }, (_, i) => B(String(70 - i), '10')), { f: { open: '1000' }, rows: [] }); assert.deepEqual(b.pages.map(p => p.rows.length), [31, 31, 8]); assert.equal(b.total, 70000);
+  const t = texts('ctrl', [b.pages[1]]); assert.ok(t.includes('32') && t.includes('62') && t.includes('620') && t.includes('380')); assert.ok(texts('ctrl', [b.pages[2]]).filter(x => x === '700').length === 1 && texts('ctrl', [b.pages[2]]).includes('300'));
+});
+test('เลขที่ถัดไป', () => { for (const [a, b] of [['1', '2'], ['9', '10'], ['0099', '0100'], ['PC-0012/2569', 'PC-0013/2569'], ['2569/007', '2569/008'], ['๙', '10'], ['', ''], ['ก', '']]) assert.equal(F.nextNo(a), b, a); });
 test('พาหนะและเอกสารแนบ: ติ๊กตรงกล่อง ใส่จำนวนฉบับแล้วติ๊กให้เอง', () => {
   const r = F.ops('ride', [{ f: { xe0: 'รถสองแถว' }, on: { e2: true, e0: true }, rows: [] }]).filter(o => o.tick); assert.deepEqual(r.map(o => o.tick.slice(0, 2)), [[1978, 1256], [1516, 1388]]);
   assert.ok(!texts('ride', [{ f: { xe0: 'รถสองแถว' }, on: {}, rows: [] }]).includes('รถสองแถว')); assert.equal(F.ops('prq', [{ f: { xinv: '2' }, rows: [] }]).filter(o => o.tick).length, 1);
@@ -38,8 +56,8 @@ test('ทุกข้อความอยู่ในกระดาษ แล�
     for (const o of F.ops(k, [{ f, on, rows: Array(v.max).fill(row) }, v.two ? { f, on, rows: Array(v.max).fill(row) } : null])) for (const l of F.lay(g, o)) { assert.ok(l.y > 0 && l.y < F.H && l.x > 0 && l.x < F.W); if (o.h) assert.ok(Math.abs(l.y - o.y) < o.h / 2, k + ' หลุดแถว'); }
   }
 });
-test('PDF: หน้าเดียว A4 และตาราง xref ชี้ถูกตำแหน่ง', () => {
-  const b = Buffer.from(F.pdf(Uint8Array.from([255, 216, 255, 217]), 10, 14)), s = b.toString('latin1'); assert.ok(s.startsWith('%PDF-1.4') && s.trimEnd().endsWith('%%EOF') && s.includes('/MediaBox[0 0 595.276 841.89]'));
+test('PDF: A4 ภาพละหน้า และตาราง xref ชี้ถูกตำแหน่ง', () => {
+  const b = Buffer.from(F.pdf([Uint8Array.from([255, 216, 255, 217]), Uint8Array.from([255, 216, 255, 217])], 10, 14)), s = b.toString('latin1'); assert.ok(s.startsWith('%PDF-1.4') && s.trimEnd().endsWith('%%EOF') && s.split('/MediaBox[0 0 595.276 841.89]').length === 3 && s.includes('/Count 2'));
   const x = +/startxref\n(\d+)/.exec(s)[1]; assert.equal(s.slice(x, x + 4), 'xref'); [...s.slice(x).matchAll(/^(\d{10}) 00000 n/gm)].forEach((m, i) => assert.equal(s.slice(+m[1], +m[1] + 7), `${i + 1} 0 obj`)); assert.equal(+/\/Length (\d+)>>\nstream\n\xff/.exec(s)[1], 4);
 });
 test('ภาพฟอร์มเปิดได้ด้วยกุญแจที่ถูกเท่านั้น', async () => {

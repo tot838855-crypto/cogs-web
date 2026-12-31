@@ -43,12 +43,36 @@ const FORMS = (() => {
   const KINDS = {
     cash: { name: 'ใบเบิกเงินสดย่อย', two: 1633, max: 6, fields: HEAD, cols: [['t', 'รายการ', 'text', [4, 6]], ['a', 'จำนวนเงิน', 'money', [2, 6]], ...ACC], sign: [['s1', 'ผู้เบิกเงิน'], ['s2', 'ผู้อนุมัติ'], ['s3', 'ผู้ตรวจสอบ'], ['s4', 'ผู้รับเงิน']] },
     ride: { name: 'ใบเบิกค่าพาหนะ', two: 1729, max: 3, fields: [...HEAD, ['from', 'จุดเริ่มต้นเดินทาง', 'text', 6], ['to', 'ปลายทาง', 'text', 4], ['km', 'ระยะทาง (กม.)', 'num', 2]], cols: [['t', 'รายการ', 'text', [4, 6]], ['a', 'จำนวนเงิน', 'money', [2, 6]]], rides: RIDES, sign: [['s1', 'ผู้เบิกเงิน'], ['s2', 'ผู้อนุมัติ'], ['s3', 'ผู้ตรวจสอบ'], ['s4', 'ผู้รับเงิน']] },
-    ctrl: { name: 'ใบคุมเงินสดย่อย', max: 31, fields: [['branch', 'สาขา', 'text', [4, 6]], ['date', 'วันที่', 'date', [2, 6]], ['open', 'เงินสดย่อยตั้งต้น', 'money', 6, 'ใส่แล้วเว็บคิดยอดเงินคงเหลือให้ทุกแถว']], cols: [['d', 'วันที่จ่ายเงิน', 'date', 3], ['a', 'จำนวนเงิน', 'money', 3], ['t', 'รายการ', 'text', 6], ...ACC], moreT: 'ข้อมูลเช็ค', more: [['bank', 'ออกเช็คธนาคาร', 'text', 3], ['bankBr', 'สาขาธนาคาร', 'text', 3], ['chq', 'เลขที่เช็ค', 'text', 3], ['chqDate', 'ลงวันที่', 'date', 3]], sign: [['s1', 'ผู้ออกเอกสาร'], ['s2', 'ผู้ตรวจสอบ'], ['s3', 'ผู้อนุมัติ'], ['s4', 'ผู้บันทึกบัญชี']] },
+    ctrl: { name: 'ใบคุมเงินสดย่อย', max: 31, fields: [['branch', 'สาขา', 'text', [4, 6]], ['date', 'วันที่', 'date', [2, 6]], ['open', 'เงินสดย่อยตั้งต้น', 'money', 6, 'ใส่แล้วเว็บคิดยอดเงินคงเหลือให้ทุกแถว']], cols: [['d', 'วันที่จ่ายเงิน', 'date', 3], ['a', 'จำนวนเงิน', 'money', 3], ['t', 'รายการ', 'text', 6], ...ACC.slice(0, 2), ['ref', 'เลขที่บิล', 'text', 2]], moreT: 'ข้อมูลเช็ค', more: [['bank', 'ออกเช็คธนาคาร', 'text', 3], ['bankBr', 'สาขาธนาคาร', 'text', 3], ['chq', 'เลขที่เช็ค', 'text', 3], ['chqDate', 'ลงวันที่', 'date', 3]], sign: [['s1', 'ผู้ออกเอกสาร'], ['s2', 'ผู้ตรวจสอบ'], ['s3', 'ผู้อนุมัติ'], ['s4', 'ผู้บันทึกบัญชี']] },
     prq: { name: 'ใบขอให้จ่ายเช็ค PRQ', max: 6, fields: [['date', 'วันที่', 'date', 3], ['no', 'ใบขอเลขที่', 'text', 3], ['dept', 'จากหน่วยงาน', 'text', 6], ['pay', 'จ่ายเช็คให้แก่', 'text', [4, 6]], ['want', 'ต้องการเช็ควันที่', 'date', [2, 6]]], cols: [['t', 'เพื่อชำระค่า', 'text', 6], ['br', 'สำหรับสาขา / หน่วยงาน', 'text', 3], ['a', 'จำนวนเงิน', 'money', 3]], papers: PAPERS, sign: [['s1', 'ผู้ขอเช็ค'], ['s1d', 'วันที่ผู้ขอเช็คลงชื่อ', 'date'], ['s2', 'ผู้อนุมัติ'], ['s2d', 'วันที่ผู้อนุมัติลงชื่อ', 'date']] } };
-  const COMMON = ['code', 'branch', 'dept', 'name'];
+  // ใบที่เก็บเข้าแฟ้มได้ และใบคุมดึงไปรวมให้
+  const FILED = ['cash', 'ride'], COMMON = ['code', 'branch', 'dept', 'name'];
 
   const filled = (kind, s) => (s.rows || []).filter(r => KINDS[kind].cols.some(([k]) => k !== 'd' && String(r[k] ?? '').trim()));
   const total = (kind, s) => filled(kind, s).reduce((t, r) => t + (money(r.a) || 0), 0);
+
+  /* ---------- แฟ้มและใบคุม ----------
+     บิล = { id, k: ชนิดใบ, s: สิ่งที่กรอก } หนึ่งบิลเป็นหนึ่งแถวในใบคุม เลขที่บิลลงช่องอ้างถึง */
+  function bill({ id, k, s }) {
+    const rows = filled(k, s), all = n => [...new Set(rows.map(r => String(r[n] ?? '').trim()).filter(Boolean))], names = all('t'), f = s.f || {};
+    let t = names.join(', '), n = names.length;
+    while (t.length > 80 && n > 1) t = `${names.slice(0, --n).join(', ')} และอีก ${names.length - n} รายการ`;
+    return { id, k, d: f.date, t: t || (k === 'ride' ? ['ค่าพาหนะ', [f.from, f.to].filter(Boolean).join(' - ')].filter(Boolean).join(' ') : ''), a: show(total(k, s)), gl: all('gl').join(', '), sub: all('sub').join(', '), ref: String(f.no ?? '').trim() };
+  }
+  const collate = new Intl.Collator('en', { numeric: true }).compare, noKey = v => thai(v).trim();
+  // เลขที่น้อยไปมาก (2 มาก่อน 10) เลขเดียวกันเรียงตามวันที่ ใบที่ไม่มีเลขที่อยู่ท้าย
+  const byNo = (a, b) => !noKey(a.ref) - !noKey(b.ref) || collate(noKey(a.ref), noKey(b.ref)) || collate(a.d || '', b.d || '');
+  // รวมบิลในแฟ้มกับรายการที่พิมพ์เพิ่มในใบคุม เกิน 31 แถวขึ้นแผ่นใหม่ ลำดับและยอดต่อเนื่องกัน แผ่นสุดท้ายจึงเป็นยอดของทุกบิล
+  function book(bills, s) {
+    const list = [...bills.map(bill), ...filled('ctrl', s)].sort(byNo), max = KINDS.ctrl.max, pages = []; let before = 0;
+    for (let i = 0; !i || i < list.length; i += max) { const rows = list.slice(i, i + max); pages.push({ f: s.f, rows, from: i, before }); before += total('ctrl', { rows }); }
+    return { list, pages, total: before };
+  }
+  // เลขที่ถัดไป: เพิ่มเลขชุดท้ายที่ไม่ใช่ปี คงเลขศูนย์นำหน้าไว้ (0012/2569 → 0013/2569)
+  function nextNo(no) {
+    const g = [...noKey(no).matchAll(/\d+/g)], m = [...g].reverse().find(x => !/^(25|20)\d\d$/.test(x[0])) || g[0]; if (!m || m[0].length > 15) return '';
+    return m.input.slice(0, m.index) + String(+m[0] + 1).padStart(m[0].length, '0') + m.input.slice(m.index + m[0].length);
+  }
 
   /* ---------- วางตัวหนังสือ ----------
      คืนรายการ { t, x (กลางช่อง), y (เส้นฐาน), w (กว้างสุด), s (ขนาด), h (สูงของช่อง ถ้าขึ้นสองบรรทัดได้) } หรือ { tick: [x, y, ขนาด] } */
@@ -82,13 +106,13 @@ const FORMS = (() => {
       }
       if (kind === 'ctrl') {
         put(f.branch, 1181, 698, 545); put(date?.long, 2122, 698, 600);
-        const open = money(f.open), y0 = i => 896 + i * 64.03; let left = open;
+        const open = money(f.open), y0 = i => 896 + i * 64.03, from = s.from || 0; let run = s.before || 0;
         rows.forEach((r, i) => {
-          const y = mid(y0(i), y0(i + 1), 36) + 3, c = money(r.a); put(i + 1, 160, y, 120, 36); put(day(r.d)?.short, 365, y, 260, 36); put(r.t, 861, y, 688, 36, 64);
-          put(r.gl, 1296, y, 144, 36); put(r.sub, 1452, y, 146, 36); put(r.ref, 1610, y, 146, 36); cash(c, 1824, 250, 2012, y, 38);
-          if (open != null && c != null) { left -= c; cash(left, 2199, 250, 2388, y, 38); }
+          const y = mid(y0(i), y0(i + 1), 36) + 3, c = money(r.a); put(i + 1 + from, 160, y, 120, 36); put(day(r.d)?.short, 365, y, 260, 36); put(r.t, 861, y, 688, 36, 64);
+          put(r.gl, 1296, y, 144, 36); put(r.sub, 1452, y, 146, 36); put(r.ref, 1610, y, 146, 36); cash(c, 1824, 250, 2012, y, 38); run += c || 0;
+          if (open != null && c != null) cash(open - run, 2199, 250, 2388, y, 38);
         });
-        const y = mid(2883, 2941, 42); if (sum) { cash(sum, 1824, 250, 2012, y, 42); if (open != null) cash(left, 2199, 250, 2388, y, 42); }
+        const y = mid(2883, 2941, 42); if (run) { cash(run, 1824, 250, 2012, y, 42); if (open != null) cash(open - run, 2199, 250, 2388, y, 42); }
         put(f.bank, 526, 3094, 330, 40); put(f.bankBr, 949, 3094, 295, 40); put(f.chq, 1436, 3094, 380, 40); put(day(f.chqDate)?.long, 1912, 3094, 285, 40);
         name(f.s1, 298, 3345, 380); name(f.s2, 769, 3345, 500); name(f.s3, 1362, 3345, 620); name(f.s4, 2065, 3345, 700);
       }
@@ -126,19 +150,20 @@ const FORMS = (() => {
       for (const l of lay(g, o)) { g.font = font(l.s); g.fillText(l.t, l.x, l.y, l.w); }
     }
   }
-  // PDF หน้าเดียว A4 จากภาพ JPEG
-  function pdf(jpg, w, h) {
-    const parts = [], at = []; let n = 0;
+  // PDF ขนาด A4 จากภาพ JPEG ภาพละหนึ่งหน้า
+  function pdf(list, w, h) {
+    const parts = [], at = [], N = 3 + list.length * 3, page = 'q 595.276 0 0 841.89 0 0 cm /I Do Q'; let n = 0;
     const add = x => { const b = typeof x === 'string' ? Uint8Array.from(x, c => c.charCodeAt(0)) : x; parts.push(b); n += b.length; }, obj = (i, ...x) => { at[i] = n; add(`${i} 0 obj\n`); x.forEach(add); add('\nendobj\n'); };
-    const page = 'q 595.276 0 0 841.89 0 0 cm /I Do Q';
-    add('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'); obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, '<</Type/Pages/Kids[3 0 R]/Count 1>>');
-    obj(3, '<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.276 841.89]/Resources<</XObject<</I 5 0 R>>>>/Contents 4 0 R>>'); obj(4, `<</Length ${page.length}>>\nstream\n${page}\nendstream`);
-    obj(5, `<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`, jpg, '\nendstream');
-    const x = n; add(`xref\n0 6\n0000000000 65535 f \n${at.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${x}\n%%EOF\n`);
-    const out = new Uint8Array(n); let p = 0; for (const b of parts) { out.set(b, p); p += b.length; } return out;
+    add('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'); obj(1, '<</Type/Catalog/Pages 2 0 R>>'); obj(2, `<</Type/Pages/Kids[${list.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]/Count ${list.length}>>`);
+    list.forEach((jpg, i) => {
+      const p = 3 + i * 3; obj(p, `<</Type/Page/Parent 2 0 R/MediaBox[0 0 595.276 841.89]/Resources<</XObject<</I ${p + 2} 0 R>>>>/Contents ${p + 1} 0 R>>`); obj(p + 1, `<</Length ${page.length}>>\nstream\n${page}\nendstream`);
+      obj(p + 2, `<</Type/XObject/Subtype/Image/Width ${w}/Height ${h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`, jpg, '\nendstream');
+    });
+    const x = n; add(`xref\n0 ${N}\n0000000000 65535 f \n${at.slice(1).map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<</Size ${N}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF\n`);
+    const out = new Uint8Array(n); let q = 0; for (const b of parts) { out.set(b, q); q += b.length; } return out;
   }
   const un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)), aes = async (dir, use) => crypto.subtle.importKey('raw', await crypto.subtle.digest('SHA-256', new TextEncoder().encode('forms:' + dir)), 'AES-GCM', false, [use]);
   const unlock = async (dir, [i, d]) => new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(i) }, await aes(dir, 'decrypt'), un64(d)));
-  return { W, H, KINDS, COMMON, money, split, show, words, day, filled, total, ops, draw, lay, pdf, unlock, aes };
+  return { W, H, KINDS, FILED, COMMON, bill, book, nextNo, noKey, money, split, show, words, day, filled, total, ops, draw, lay, pdf, unlock, aes };
 })();
 if (typeof module !== 'undefined') module.exports = FORMS;

@@ -1,21 +1,36 @@
 /* หน้าต่างกรอกฟอร์มเบิกเงินในแท็บไฟล์ร้าน (ตำแหน่งช่องและการวาดอยู่ใน forms.js)
    สิ่งที่พิมพ์เก็บในเครื่องนี้เท่านั้น ปิดแล้วเปิดใหม่ยังอยู่จนกว่าจะกดล้าง */
 const FORMPAGE = (() => {
-  const $ = id => document.getElementById(id), KEPT = 'cogs-web:forms', { KINDS, COMMON, money, show, W, H } = FORMS;
+  const $ = id => document.getElementById(id), KEPT = 'cogs-web:forms', BOOK = 'cogs-web:bills', { KINDS, FILED, COMMON, money, show, W, H } = FORMS;
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   let kept = { me: {}, d: {} }, kind = null, side = 0, base = null, small = null, dir = null, cardKey = '', busy = false, flash, again, hand; const bases = {}, scripts = {};
   try { const v = JSON.parse(localStorage.getItem(KEPT) || 'null'); if (v?.me && v?.d) kept = v; } catch {}
-  let saveT; const keep = () => { clearTimeout(saveT); saveT = setTimeout(keepNow, 250); }, keepNow = () => { clearTimeout(saveT); try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
+  let saveT; const keep = () => { clearTimeout(saveT); saveT = setTimeout(keepNow, 250); }, keepNow = () => { clearTimeout(saveT); sync(); try { localStorage.setItem(KEPT, JSON.stringify(kept)); } catch {} };
+  /* ---------- แฟ้ม ----------
+     มีแฟ้มเดียว อ่านจากเครื่องก่อนแก้ทุกครั้ง เปิดสองแท็บพร้อมกันบิลจึงไม่ทับกัน */
+  const readBook = () => { try { const a = JSON.parse(localStorage.getItem(BOOK) || '[]'); return Array.isArray(a) ? a.filter(b => b?.s?.f && FILED.includes(b.k)) : []; } catch { return []; } };
+  let bills = readBook(), editing = null;
+  const change = work => { const a = readBook(); work(a); try { localStorage.setItem(BOOK, JSON.stringify(a)); } catch { return false; } bills = a; folder(); return true; };
+  const plainSlip = s => { const { id, auto, ...x } = s; return JSON.parse(JSON.stringify(x)); };
+  // ใบที่เก็บแล้ว แก้ต่อได้ แฟ้มเปลี่ยนตาม ถ้าใบนั้นถูกลบจากแฟ้มไปแล้วก็กลับเป็นใบที่ยังไม่เก็บ
+  function sync() {
+    const a = (kind && FILED.includes(kind) ? slips() : []).filter(s => s?.id); if (!a.length) return;
+    const next = readBook(), was = JSON.stringify(next); for (const s of a) { const b = next.find(b => b.id === s.id); if (b) b.s = plainSlip(s); else delete s.id; }
+    if (JSON.stringify(next) !== was) change(x => x.splice(0, x.length, ...next));
+  }
+  const count = () => `${bills.length} ใบ รวม ${show(FORMS.book(bills, { f: {}, rows: [] }).total)} บาท`;
+  const folder = () => { $('foldN').textContent = bills.length ? count() : 'ยังไม่มีบิล'; };
+  const lastNo = () => { const a = FORMS.book(bills, { f: {}, rows: [] }).list.filter(b => FORMS.noKey(b.ref)); return a.length ? a[a.length - 1].ref : ''; };
   const script = src => scripts[src] ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; s.remove(); no(new Error('load')); }; document.head.append(s); });
   const picture = async pair => { const i = new Image(); i.src = URL.createObjectURL(new Blob([await FORMS.unlock(dir, pair)], { type: 'image/webp' })); await i.decode(); return i; };
   const face = () => { if (!$('fmFont')) document.head.insertAdjacentHTML('beforeend', '<link id="fmFont" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@500&display=swap">'); const l = $('fmFont'); return (l.sheet ? Promise.resolve() : new Promise(ok => { l.onload = l.onerror = ok; setTimeout(ok, 4000); })).then(() => document.fonts.load('500 40px Sarabun', 'กA1')).catch(() => {}); };
 
   /* ---------- การ์ดในแท็บไฟล์ร้าน ---------- */
-  function cards(folder, words, on) {
-    if (folder !== dir) { dir = folder; small = null; for (const k in bases) delete bases[k]; }
-    const list = Object.entries(KINDS).filter(([, k]) => words.every(w => `${k.name} ฟอร์ม กรอก เบิกเงิน`.toLowerCase().includes(w)));
-    $('forms').hidden = !on || !list.length; if ($('forms').hidden) return false;
+  function cards(root, words, on) {
+    if (root !== dir) { dir = root; small = null; for (const k in bases) delete bases[k]; }
+    const list = Object.entries(KINDS).filter(([, k]) => words.every(w => `${k.name} ฟอร์ม กรอก เบิกเงิน แฟ้ม บิล`.toLowerCase().includes(w)));
+    $('forms').hidden = !on || !list.length; if ($('forms').hidden) return false; $('fold').hidden = !list.some(([k]) => k === 'ctrl'); folder();
     const key = list.map(([k]) => k).join() + dir; if (cardKey === key) return true; cardKey = key;
     $('formList').innerHTML = list.map(([k, v]) => `<li><button type="button" class="fcard" data-k="${k}"><span class="ph" data-k="ฟอร์ม"></span><b>${esc(v.name)}</b><small>กรอกในเว็บ</small></button></li>`).join('');
     small ??= script('forms-cover.js?v=d5bf4089').then(async () => Object.fromEntries(await Promise.all(Object.keys(KINDS).map(async k => [k, (await picture(FORM_COVER[k])).src])))).catch(() => { small = null; cardKey = ''; return {}; });
@@ -24,56 +39,89 @@ const FORMPAGE = (() => {
   }
 
   /* ---------- ข้อมูลที่กรอก ---------- */
-  const fresh = k => { const s = { f: { date: today() }, on: {}, rows: [{}] }; for (const [n] of KINDS[k].fields) if (COMMON.includes(n) && kept.me[n] && !(k === 'cash' && n === 'code' && kept.me[n].length > 3)) s.f[n] = kept.me[n]; if (k === 'ctrl') s.rows[0].d = today(); return s; };
-  const slips = () => { const a = kept.d[kind] ??= [fresh(kind)]; if (!a[0]) a[0] = fresh(kind); return a; };
-  const slip = () => slips()[side] ??= fresh(kind);
+  // เติมสาขา หน่วยงาน ชื่อผู้เบิก ที่เคยพิมพ์ไว้ลงช่องที่ยังว่าง (ช่องรหัสของใบเบิกเงินสดย่อยมีแค่ 3 หลัก)
+  const recall = (k, s) => { for (const [n] of KINDS[k].fields) if (COMMON.includes(n) && !s.f[n] && kept.me[n] && !(k === 'cash' && n === 'code' && kept.me[n].length > 3)) s.f[n] = kept.me[n]; };
+  const fresh = (k, after) => { const s = { f: { date: today() }, on: {}, rows: [{}] }; recall(k, s); if (k === 'ctrl') s.rows = []; if (FILED.includes(k)) s.auto = s.f.no = FORMS.nextNo(after || lastNo()); return s; };
+  const slips = () => { if (editing) return editing; const a = kept.d[kind] ??= [fresh(kind)]; if (!a[0]) a[0] = fresh(kind); return a; };
+  const slip = () => slips()[side] ??= fresh(kind, slips()[0].f.no);
   // ใบล่างที่ยังไม่ได้กรอกอะไรพิมพ์ออกมาเป็นฟอร์มเปล่า
-  const used = s => !!s && (FORMS.filled(kind, s).length > 0 || Object.values(s.on || {}).some(Boolean) || Object.entries(s.f).some(([k, v]) => k !== 'date' && !COMMON.includes(k) && String(v ?? '').trim()));
-  const drawn = () => { const a = slips(); return [a[0], used(a[1]) ? a[1] : null]; };
+  const used = s => !!s && (FORMS.filled(kind, s).length > 0 || Object.values(s.on || {}).some(Boolean) || Object.entries(s.f).some(([k, v]) => k !== 'date' && !COMMON.includes(k) && String(v ?? '').trim() && !(k === 'no' && v === s.auto)));
+  // แต่ละแผ่นคือรายการใบบนแผ่นนั้น ใบคุมมีได้หลายแผ่นตามจำนวนบิล
+  const sheets = () => { const a = slips(); return kind === 'ctrl' ? FORMS.book(bills, a[0]).pages.map(p => [p]) : [[a[0], used(a[1]) ? a[1] : null]]; };
+  // ใบล่างที่คัดลอกมาทั้งใบเป็นสำเนา ไม่นับเป็นบิลใหม่
+  const twin = a => a[1] && JSON.stringify([a[0].f, a[0].on, a[0].rows]) === JSON.stringify([a[1].f, a[1].on, a[1].rows]);
+  const waiting = () => { const a = slips(); return a.filter((s, i) => s && !s.id && FORMS.filled(kind, s).length && !(i && twin(a))); };
 
   /* ---------- ช่องกรอก ---------- */
   const NUM = { money: 'decimal', num: 'decimal' };
   const cell = (id, [k, t, type, w = 6, hint], v, at) => { const [d, m] = [].concat(w, w); return `<div class="fmC" style="--d:${d};--m:${m}"><label for="${id}">${esc(t)}</label><input id="${id}" ${at}="${k}" type="${type === 'date' ? 'date' : 'text'}"${NUM[type] ? ` inputmode="${NUM[type]}"` : ''}${type === 'money' ? ` data-money aria-describedby="${id}e"` : ''}${kind === 'cash' && k === 'code' ? ' maxlength="3"' : ''} autocomplete="off" value="${esc(type === 'money' && money(v) != null ? show(money(v)) : v)}">${hint ? `<small>${esc(hint)}</small>` : ''}${type === 'money' ? `<small class="bad" id="${id}e" role="alert"></small>` : ''}</div>`; };
   const field = (x, s) => cell('fm-' + x[0], x, s.f[x[0]], 'data-f');
-  const rowsHtml = s => s.rows.map((r, i) => `<fieldset class="fmR" data-i="${i}"><legend>รายการที่ ${i + 1}</legend>${s.rows.length > 1 ? `<button type="button" class="btn quiet" data-del aria-label="ลบรายการที่ ${i + 1}">ลบ</button>` : ''}<div class="fmG">${KINDS[kind].cols.map(c => cell(`fm-${c[0]}-${i}`, c, r[c[0]], 'data-c')).join('')}</div></fieldset>`).join('')
-    + `<button type="button" class="btn" id="fmAdd"${s.rows.length >= KINDS[kind].max ? ' disabled' : ''}>${s.rows.length >= KINDS[kind].max ? `ครบ ${KINDS[kind].max} รายการแล้ว` : 'เพิ่มรายการ'}</button>`;
+  const rowsHtml = s => s.rows.map((r, i) => `<fieldset class="fmR" data-i="${i}"><legend>${kind === 'ctrl' ? 'บิลที่เพิ่มเอง' : 'รายการที่'} ${i + 1}</legend>${s.rows.length > 1 || kind === 'ctrl' ? `<button type="button" class="btn quiet" data-del aria-label="ลบ${kind === 'ctrl' ? 'บิลที่เพิ่มเอง' : 'รายการที่'} ${i + 1}">ลบ</button>` : ''}<div class="fmG">${KINDS[kind].cols.map(c => cell(`fm-${c[0]}-${i}`, c, r[c[0]], 'data-c')).join('')}</div></fieldset>`).join('')
+    + `<button type="button" class="btn" id="fmAdd"${kind !== 'ctrl' && s.rows.length >= KINDS[kind].max ? ' disabled' : ''}>${kind === 'ctrl' ? 'เพิ่มบิลที่ไม่ได้ทำในเว็บ' : s.rows.length >= KINDS[kind].max ? `ครบ ${KINDS[kind].max} รายการแล้ว` : 'เพิ่มรายการ'}</button>`;
+  const billsHtml = () => `<div class="fmBH"><h3>บิลในแฟ้ม${bills.length ? ` ${bills.length} ใบ` : ''}</h3>${bills.length ? '<button type="button" class="btn quiet" id="fmEmpty">ล้างแฟ้ม</button>' : ''}</div>` + (bills.length
+    ? `<ul class="fmB">${FORMS.book(bills, { f: {}, rows: [] }).list.map(b => `<li><button type="button" data-bill="${esc(b.id)}"><b>${esc(b.ref || 'ไม่มีเลขที่')}</b><span>${esc(b.t || KINDS[b.k].name)}<small>${esc([FORMS.day(b.d)?.long, KINDS[b.k].name].filter(Boolean).join(' · '))}</small></span><i>${esc(b.a)}</i></button></li>`).join('')}</ul>`
+    : '<p class="fmNo">กรอกใบเบิกเงินสดย่อยหรือใบเบิกค่าพาหนะ แล้วกด “เก็บเข้าแฟ้ม” บิลจะมาเรียงตามเลขที่และรวมยอดที่นี่เอง</p>');
   const part = (t, body) => `<details class="fmD"><summary>${t}</summary><div class="fmG">${body}</div></details>`;
   function form() {
-    const K = KINDS[kind], s = slip();
-    $('fmForm').innerHTML = (K.two ? `<div class="row fmSide"><div class="seg" role="group" aria-label="กระดาษหนึ่งแผ่นมีสองใบ">${['ใบบน', 'ใบล่าง'].map((t, i) => `<button type="button" data-side="${i}" aria-pressed="${side === i}">${t}</button>`).join('')}</div>${side ? '<button type="button" class="btn" id="fmCopy">คัดลอกจากใบบน</button>' : ''}</div>` : '')
+    const K = KINDS[kind], s = slip(); if (kind === 'ctrl') s.rows = s.rows.filter(r => FORMS.filled('ctrl', { rows: [r] }).length);
+    $('fmForm').innerHTML = (K.two && !editing ? `<div class="row fmSide"><div class="seg" role="group" aria-label="กระดาษหนึ่งแผ่นมีสองใบ">${['ใบบน', 'ใบล่าง'].map((t, i) => `<button type="button" data-side="${i}" aria-pressed="${side === i}">${t}</button>`).join('')}</div>${side ? '<button type="button" class="btn" id="fmCopy">คัดลอกจากใบบน</button>' : ''}</div>` : '')
       + `<div class="fmG">${K.fields.map(x => field(x, s)).join('')}</div>`
-      + `<div id="fmRows">${rowsHtml(s)}</div>`
+      + (kind === 'ctrl' ? billsHtml() : '') + `<div id="fmRows">${rowsHtml(s)}</div>`
       + (K.rides ? `<div class="fmV"><h3>พาหนะที่ใช้เดินทาง</h3>${K.rides.map(([g, l]) => `<fieldset><legend>${g}</legend><div class="chips">${l.map(([k, t]) => `<label><input type="checkbox" data-on="${k}"${s.on[k] ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div>${l.filter(x => x[4]).map(([k]) => `<div class="fmC fmO"${s.on[k] ? '' : ' hidden'} data-for="${k}"><label for="fm-x${k}">โปรดระบุ</label><input id="fm-x${k}" data-f="x${k}" type="text" autocomplete="off" value="${esc(s.f['x' + k])}"></div>`).join('')}</fieldset>`).join('')}</div>` : '')
       + (K.papers ? `<h3>เอกสารแนบ</h3><div class="fmG low">${K.papers.map(([k, t]) => field(['x' + k, k === 'oth' ? 'อื่น ๆ' : t + ' (ฉบับ)', k === 'oth' ? 'text' : 'num', 3], s)).join('')}</div>` : '')
       + (K.more ? part(K.moreT, K.more.map(x => field(x, s)).join('')) : '')
-      + part('ชื่อใต้ช่องลายเซ็น', K.sign.map(([k, t, y]) => field([k, t, y || 'text', 3], s)).join(''));
+      + part('ชื่อใต้ช่องลายเซ็น', K.sign.map(([k, t, y]) => field([k, t, y || 'text', 3], s)).join(''))
+      + (editing ? '' : '<button type="button" class="btn quiet" id="fmClear">ล้างฟอร์ม</button>');
     sums(); paint();
   }
   const rows = () => { $('fmRows').innerHTML = rowsHtml(slip()); sums(); paint(); keep(); };
   function sums() {
-    const s = slip(), t = FORMS.total(kind, s), open = kind === 'ctrl' ? money(s.f.open) : null;
-    $('fmSum').innerHTML = `รวม <b>${show(t)}</b> บาท${open != null ? `<span>คงเหลือ <b>${show(open - t)}</b> บาท</span>` : ''}`;
+    const s = slip(), t = kind === 'ctrl' ? FORMS.book(bills, s).total : FORMS.total(kind, s), open = kind === 'ctrl' ? money(s.f.open) : null;
+    $('fmSum').innerHTML = `รวม <b>${show(t)}</b> บาท${open != null ? `<span>คงเหลือ <b>${show(open - t)}</b> บาท</span>` : ''}${s.id ? '<span class="in">อยู่ในแฟ้มแล้ว</span>' : ''}`;
+    // ปุ่มเดียวทำหน้าที่ตามสถานะ: เก็บเข้าแฟ้ม → ทำใบใหม่ · เปิดบิลจากแฟ้มมาแก้ → ลบจากแฟ้ม
+    const b = $('fmKeep'), T = editing ? 'ลบจากแฟ้ม' : waiting().length || !slips().some(x => x?.id) ? 'เก็บเข้าแฟ้ม' : 'ทำใบใหม่';
+    b.hidden = !FILED.includes(kind); b.classList.toggle('gold', T === 'เก็บเข้าแฟ้ม'); if (b.dataset.o !== T || b.dataset.sure) { clearTimeout(b._t); clearTimeout(b._s); delete b.dataset.sure; b.dataset.o = b.textContent = T; }
+  }
+  const say = t => { $('fmSum').textContent = t; };
+  function store() {
+    if (wrong()) return; const b = $('fmKeep'), a = slips(), list = waiting(), go = (s, id, t) => { const i = a.indexOf(s); if (side !== i) { side = i; form(); } look(0); say(t); const el = $(id); el.scrollIntoView({ block: 'center' }); el.focus(); };
+    if (!list.length) return go(slip(), 'fm-t-0', 'ใส่รายการก่อนเก็บเข้าแฟ้ม');
+    const none = list.find(s => !FORMS.noKey(s.f.no)); if (none) return go(none, 'fm-no', 'ใส่เลขที่ก่อนเก็บเข้าแฟ้ม');
+    const same = (x, y) => FORMS.noKey(x).toLowerCase() === FORMS.noKey(y).toLowerCase();
+    if (a[1] && list.includes(a[1]) && same(a[0].f.no, a[1].f.no)) return go(a[1], 'fm-no', 'ใบล่างใช้เลขที่ซ้ำกับใบบน');
+    const old = s => readBook().find(x => x.k === kind && same(x.s.f.no, s.f.no)), hit = list.find(old);
+    const save = () => {
+      if (!change(x => { for (const s of list) { const o = x.find(y => y.k === kind && same(y.s.f.no, s.f.no)), id = o?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 7); if (o) o.s = plainSlip(s); else x.push({ id, k: kind, s: plainSlip(s) }); s.id = id; } })) { for (const s of list) delete s.id; return flash(b, 'เก็บไม่สำเร็จ'); }
+      navigator.storage?.persist?.().catch(() => {}); keepNow(); sums();
+    };
+    if (!hit) return save(); if (!b.dataset.sure) say(`มีเลขที่ ${hit.f.no} ในแฟ้มแล้ว`); again(b, 'กดอีกครั้งเพื่อแทนใบเดิม', save);
   }
 
   /* ---------- ตัวอย่างบนกระดาษจริง ---------- */
   let frame = 0, little = null;
   const paint = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(paintNow); };
   function paintNow() {
-    const c = $('fmPaper'), w = c.clientWidth; if (!base || !w || !$('formw').open) return;
+    const first = $('fmPaper'), w = first.clientWidth; if (!base || !w || !$('formw').open) return;
     const px = Math.min(W, Math.round(w * Math.min(devicePixelRatio || 1, 3))), k = px / W;
-    if (c.width !== px) { c.width = px; c.height = Math.round(H * k); little = null; }
-    if (!little) { little = document.createElement('canvas'); little.width = c.width; little.height = c.height; const g = little.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(base, 0, 0, c.width, c.height); }
-    FORMS.draw(c.getContext('2d'), k, little, FORMS.ops(kind, drawn()));
+    if (little?.width !== px) { little = document.createElement('canvas'); little.width = px; little.height = Math.round(H * k); const g = little.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(base, 0, 0, px, little.height); }
+    const list = sheets(), box = $('fmSee'); while (box.children.length > list.length) box.lastElementChild.remove();
+    list.forEach((s, i) => {
+      const c = box.children[i] || box.appendChild(Object.assign(document.createElement('canvas'), { className: 'fmPage' })); if (c !== first) { c.setAttribute('role', 'img'); c.setAttribute('aria-label', `แผ่นที่ ${i + 1}`); }
+      if (c.width !== px) { c.width = px; c.height = little.height; } FORMS.draw(c.getContext('2d'), k, little, FORMS.ops(kind, s));
+    });
   }
   async function full(type) {
-    const c = document.createElement('canvas'); c.width = W; c.height = H; await face(); FORMS.draw(c.getContext('2d'), 1, base, FORMS.ops(kind, drawn()));
-    const b = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('canvas')), type, .93)); c.width = c.height = 1; return b;
+    const out = [], c = document.createElement('canvas'); c.width = W; c.height = H; await face();
+    for (const s of sheets()) { FORMS.draw(c.getContext('2d'), 1, base, FORMS.ops(kind, s)); out.push(await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('canvas')), type, .93))); }
+    c.width = c.height = 1; return out;
   }
-  const fileName = ext => { const d = FORMS.day(slips()[0].f.date); return `${KINDS[kind].name}${d ? `_${d.d}-${d.m}-${d.y}` : ''}.${ext}`; };
+  const fileName = (ext, page = '') => { const d = FORMS.day(slips()[0].f.date); return `${KINDS[kind].name}${d ? `_${d.d}-${d.m}-${d.y}` : ''}${page}.${ext}`; };
 
-  async function open(k) {
-    kind = k; side = 0; base = little = null; $('fmH').textContent = KINDS[k].name; $('fmWait').hidden = false; $('fmWait').textContent = 'กำลังเปิดฟอร์ม…'; $('formw').classList.remove('see', 'zoom'); $('fmPaper').width = 1;
-    look(0); $('fmPaper').setAttribute('aria-label', `ตัวอย่าง${KINDS[k].name}ตามที่กรอก`); form(); ready(); $('formw').showModal(); $('fmForm').scrollTop = $('fmSee').scrollTop = 0;
+  async function open(k, b) {
+    if ($('formw').open) keepNow(); editing = b ? [{ ...plainSlip(b.s), id: b.id }] : null; bills = readBook(); kind = k; side = 0; $('fmX').textContent = b ? 'กลับ' : 'ปิด'; base = little = null; $('fmH').textContent = KINDS[k].name; $('fmWait').hidden = false; $('fmWait').textContent = 'กำลังเปิดฟอร์ม…'; $('formw').classList.remove('see', 'zoom'); $('fmPaper').width = 1;
+    // ใบที่ยังไม่ได้เริ่มกรอก ใช้วันนี้และเลขที่ถัดจากในแฟ้มเสมอ
+    if (!editing) slips().forEach((s, i, a) => { if (!s || s.id) return; if (FILED.includes(k) && (s.f.no || '') === (s.auto || '')) s.auto = s.f.no = FORMS.nextNo(i ? a[0].f.no : lastNo()); if (!used(s) && !FORMS.filled(k, s).length) s.f.date = today(); recall(k, s); });
+    look(0); $('fmPaper').setAttribute('aria-label', `ตัวอย่าง${KINDS[k].name}ตามที่กรอก`); form(); ready(); if (!$('formw').open) $('formw').showModal(); $('fmForm').scrollTop = $('fmSee').scrollTop = 0;
     try {
       bases[k] ??= script('forms-data.js?v=d9218917').then(() => picture(FORM_DATA[k])); const [i] = await Promise.all([bases[k], face()]); if (kind !== k) return;
       base = i; $('fmWait').hidden = true; paint();
@@ -98,11 +146,11 @@ const FORMPAGE = (() => {
     busy = false; ready();
   }
   async function print() {
-    const i = new Image(); i.alt = ''; i.src = URL.createObjectURL(await full('image/png')); await i.decode();
-    const p = document.createElement('div'), css = document.createElement('style'); p.id = 'paper'; p.append(i);
-    css.textContent = '@page{size:A4 portrait;margin:0}@media print{html,body{margin:0!important;padding:0!important;background:#fff!important;min-height:0!important;height:auto!important}body::before,body::after,html::before{display:none!important}body>*:not(#paper){display:none!important}#paper,#paper img{display:block!important;width:210mm;height:296.8mm}}@media screen{#paper{display:none}}';
+    const pics = (await full('image/png')).map(b => Object.assign(new Image(), { alt: '', src: URL.createObjectURL(b) })); await Promise.all(pics.map(i => i.decode()));
+    const p = document.createElement('div'), css = document.createElement('style'); p.id = 'paper'; p.append(...pics);
+    css.textContent = '@page{size:A4 portrait;margin:0}@media print{html,body{margin:0!important;padding:0!important;background:#fff!important;min-height:0!important;height:auto!important}body::before,body::after,html::before{display:none!important}body>*:not(#paper){display:none!important}#paper,#paper img{display:block!important;width:210mm}#paper img{height:296.8mm}#paper img+img{break-before:page;page-break-before:always}}@media screen{#paper{display:none}}';
     $('paper')?.remove(); document.head.append(css); document.body.append(p);
-    const clean = () => { removeEventListener('afterprint', clean); css.remove(); p.remove(); URL.revokeObjectURL(i.src); };
+    const clean = () => { removeEventListener('afterprint', clean); css.remove(); p.remove(); for (const i of pics) URL.revokeObjectURL(i.src); };
     addEventListener('afterprint', clean); window.print();
   }
 
@@ -111,7 +159,7 @@ const FORMPAGE = (() => {
   $('fmForm').addEventListener('submit', e => e.preventDefault());
   $('fmForm').addEventListener('input', e => {
     const el = e.target, s = slip(), { f, c, on } = el.dataset;
-    if (f) { s.f[f] = el.value; if (COMMON.includes(f)) kept.me[f] = el.value; }
+    if (f) { s.f[f] = el.value; if (COMMON.includes(f) && !editing) kept.me[f] = el.value; }
     if (c) s.rows[+el.closest('.fmR').dataset.i][c] = el.value;
     if (on) { s.on[on] = el.checked; const x = $('fmForm').querySelector(`[data-for="${on}"]`); if (x) { x.hidden = !el.checked; if (el.checked) x.querySelector('input').focus(); } }
     if ('money' in el.dataset && el.hasAttribute('aria-invalid')) check(el);
@@ -124,18 +172,29 @@ const FORMPAGE = (() => {
   $('fmForm').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const s = slip();
     if (b.dataset.side) { side = +b.dataset.side; form(); $('fmForm').querySelector(`[data-side="${side}"]`).focus(); }
-    else if (b.id === 'fmCopy') { slips()[1] = JSON.parse(JSON.stringify(slips()[0])); form(); keep(); $('fmForm').querySelector('[data-side="1"]').focus(); }
-    else if (b.id === 'fmAdd') { s.rows.push(kind === 'ctrl' ? { d: s.rows[s.rows.length - 1].d || today() } : {}); rows(); const i = s.rows.length - 1; $(`fm-t-${i}`).focus(); }
-    else if ('del' in b.dataset) { const i = +b.closest('.fmR').dataset.i; s.rows.splice(i, 1); rows(); $(`fm-t-${Math.min(i, s.rows.length - 1)}`).focus(); }
+    else if (b.dataset.bill) { const x = readBook().find(y => y.id === b.dataset.bill); if (x) open(x.k, x); else form(); }
+    else if (b.id === 'fmEmpty') again(b, `กดอีกครั้งเพื่อลบทั้ง ${bills.length} ใบ`, () => { change(x => x.splice(0)); form(); });
+    else if (b.id === 'fmClear') again(b, 'กดอีกครั้งเพื่อล้าง', clear);
+    else if (b.id === 'fmCopy') { slips()[1] = plainSlip(slips()[0]); form(); keep(); $('fmForm').querySelector('[data-side="1"]').focus(); }
+    else if (b.id === 'fmAdd') { s.rows.push(kind === 'ctrl' ? { d: s.rows[s.rows.length - 1]?.d || today() } : {}); rows(); const i = s.rows.length - 1; $(`fm-${kind === 'ctrl' ? 'd' : 't'}-${i}`).focus(); }
+    else if ('del' in b.dataset) { const i = +b.closest('.fmR').dataset.i; s.rows.splice(i, 1); rows(); ($(`fm-t-${Math.min(i, s.rows.length - 1)}`) || $('fmAdd')).focus(); }
   });
   $('fmLook').addEventListener('click', e => { const b = e.target.closest('button'); if (b) look([...$('fmLook').children].indexOf(b)); });
   $('fmZoom').addEventListener('click', () => { const on = $('formw').classList.toggle('zoom'); $('fmZoom').textContent = on ? 'ย่อ' : 'ขยาย'; paint(); });
-  $('fmX').addEventListener('click', () => $('formw').close());
-  $('formw').addEventListener('close', () => { keepNow(); $('fmZoom').textContent = 'ขยาย'; const b = $('formList').querySelector(`[data-k="${kind}"]`); kind && b?.focus({ preventScroll: true }); });
-  $('fmClear').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อล้าง', () => { kept.d[kind] = [fresh(kind)]; side = 0; keepNow(); form(); $('fmForm').scrollTop = 0; }));
+  // ปิดบิลที่เปิดจากแฟ้มแล้วกลับไปที่ใบคุม ช่องเงินที่อ่านไม่ออกในใบที่เก็บแล้วต้องแก้ก่อนออก ยอดในแฟ้มจะได้ไม่ขาด
+  const leave = () => { if (slips().some(s => s?.id) && wrong()) return; if (!editing) return $('formw').close(); const id = editing[0].id; open('ctrl'); $('fmForm').querySelector(`[data-bill="${id}"]`)?.focus(); };
+  $('fmX').addEventListener('click', leave); $('formw').addEventListener('cancel', e => { if (e.target === $('formw')) { e.preventDefault(); leave(); } });
+  const clear = () => { kept.d[kind] = [fresh(kind)]; side = 0; keepNow(); form(); $('fmForm').scrollTop = 0; };
+  $('fmKeep').addEventListener('click', e => {
+    if (editing) return again(e.currentTarget, 'กดอีกครั้งเพื่อลบ', () => { const id = editing[0].id; clearTimeout(saveT); change(x => { const i = x.findIndex(b => b.id === id); if (i >= 0) x.splice(i, 1); }); delete editing[0].id; open('ctrl'); });
+    if (waiting().length || !slips().some(s => s?.id)) return store(); clear(); $('fm-t-0').focus();
+  });
+  $('fold').addEventListener('click', () => open('ctrl'));
+  addEventListener('storage', e => { if (e.key !== BOOK) return; bills = readBook(); folder(); if ($('formw').open && kind === 'ctrl') form(); });
+  $('formw').addEventListener('close', () => { keepNow(); $('fmZoom').textContent = 'ขยาย'; editing = null; folder(); $('formList').querySelector(`[data-k="${kind}"]`)?.focus({ preventScroll: true }); });
   $('fmPrint').addEventListener('click', e => job(e.currentTarget, 'กำลังเตรียม…', 'พิมพ์', 'พิมพ์ไม่สำเร็จ', print));
-  $('fmPdf').addEventListener('click', e => job(e.currentTarget, 'กำลังสร้าง…', 'บันทึกแล้ว', 'บันทึกไม่สำเร็จ', async () => hand(new Blob([FORMS.pdf(new Uint8Array(await (await full('image/jpeg')).arrayBuffer()), W, H)], { type: 'application/pdf' }), fileName('pdf'))));
-  $('fmPic').addEventListener('click', e => job(e.currentTarget, 'กำลังสร้าง…', 'บันทึกแล้ว', 'บันทึกไม่สำเร็จ', async () => hand(await full('image/png'), fileName('png'))));
+  $('fmPdf').addEventListener('click', e => job(e.currentTarget, 'กำลังสร้าง…', 'บันทึกแล้ว', 'บันทึกไม่สำเร็จ', async () => hand([new Blob([FORMS.pdf(await Promise.all((await full('image/jpeg')).map(async b => new Uint8Array(await b.arrayBuffer()))), W, H)], { type: 'application/pdf' }), fileName('pdf')])));
+  $('fmPic').addEventListener('click', e => job(e.currentTarget, 'กำลังสร้าง…', 'บันทึกแล้ว', 'บันทึกไม่สำเร็จ', async () => { const a = await full('image/png'); return hand(...a.map((b, i) => [b, fileName('png', a.length > 1 ? `_แผ่น${i + 1}` : '')])); }));
   addEventListener('resize', () => { if ($('formw').open) paint(); }); addEventListener('pagehide', keepNow);
   return { cards, use: x => { ({ flash, again, hand } = x); } }; // ปุ่มกะพริบข้อความ กดสองครั้งยืนยัน และส่งไฟล์ ใช้ร่วมกับ app.js
 })();

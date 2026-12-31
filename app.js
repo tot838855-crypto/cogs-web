@@ -1157,10 +1157,10 @@ $('xlsxAll').addEventListener('click', e => save(e.currentTarget, [...recs.value
 
 // ส่งไฟล์ให้ผู้ใช้: ไอโฟนเปิดหน้าแชร์ให้กด "บันทึกรูปภาพ" ลงคลังภาพได้ เครื่องอื่นดาวน์โหลดเลย
 const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent);
-async function hand(data, name) {
-  const file = ios() && new File([data], name, { type: data.type });
-  if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return 'เรียบร้อย'; }
-  await (downloads || plain).save({ filename: name, data }); return '';
+async function hand(...list) { // [[ข้อมูล, ชื่อไฟล์], …]
+  const files = ios() && list.map(([d, n]) => new File([d], n, { type: d.type }));
+  if (files && navigator.canShare?.({ files })) { await navigator.share({ files }); return 'เรียบร้อย'; }
+  for (const [data, filename] of list) await (downloads || plain).save({ filename, data }); return '';
 }
 // บันทึกตารางสรุปเป็นรูป
 $('sumPic').addEventListener('click', async () => {
@@ -1169,7 +1169,7 @@ $('sumPic').addEventListener('click', async () => {
   try {
     const data = await SUMPIC.draw({ name: r.center || 'ตารางสรุป', when: span(r), note: isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : '', saleL: saleL(r), sale: A.sale ? b2(A.sale) : 'ยังไม่ใส่', cols: ['Actual Baht', 'Actual%', 'Target'],
       rows: A.lines.map(l => ({ name: ROW[l.key], baht: b2(l.baht), pct: pc(l.pct), target: l.target + '%', state: mark(l), main: l.key === 'total' })) });
-    flash(b, await hand(data, `COG_${[r.center, r.start, r.end].filter(Boolean).join('_').replace(/[\\/:*?"<>|]+/g, ' ')}.png`) || 'บันทึกรูปแล้ว');
+    flash(b, await hand([data, `COG_${[r.center, r.start, r.end].filter(Boolean).join('_').replace(/[\\/:*?"<>|]+/g, ' ')}.png`]) || 'บันทึกรูปแล้ว');
   } catch (e) { flash(b, e?.code === 'declined' || e?.name === 'AbortError' ? 'ยกเลิกแล้ว' : 'บันทึกรูปไม่สำเร็จ'); }
   $('sumPic').disabled = false;
 });
