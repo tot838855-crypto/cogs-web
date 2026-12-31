@@ -43,16 +43,17 @@ const FORMS = (() => {
   const KINDS = {
     cash: { name: 'ใบเบิกเงินสดย่อย', two: 1633, max: 6, fields: HEAD, cols: [['t', 'รายการ', 'text', [4, 6]], ['a', 'จำนวนเงิน', 'money', [2, 6]], ...ACC], sign: [['s1', 'ผู้เบิกเงิน'], ['s2', 'ผู้อนุมัติ'], ['s3', 'ผู้ตรวจสอบ'], ['s4', 'ผู้รับเงิน']] },
     ride: { name: 'ใบเบิกค่าพาหนะ', two: 1729, max: 3, fields: [...HEAD, ['from', 'จุดเริ่มต้นเดินทาง', 'text', 6], ['to', 'ปลายทาง', 'text', 4], ['km', 'ระยะทาง (กม.)', 'num', 2]], cols: [['t', 'รายการ', 'text', [4, 6]], ['a', 'จำนวนเงิน', 'money', [2, 6]]], rides: RIDES, sign: [['s1', 'ผู้เบิกเงิน'], ['s2', 'ผู้อนุมัติ'], ['s3', 'ผู้ตรวจสอบ'], ['s4', 'ผู้รับเงิน']] },
-    ctrl: { name: 'ใบคุมเงินสดย่อย', max: 31, fields: [['branch', 'สาขา', 'text', [4, 6]], ['date', 'วันที่', 'date', [2, 6]], ['open', 'เงินสดย่อยตั้งต้น', 'money', 6, 'ใส่แล้วเว็บคิดยอดเงินคงเหลือให้ทุกแถว']], cols: [['d', 'วันที่จ่ายเงิน', 'date', 3], ['a', 'จำนวนเงิน', 'money', 3], ['t', 'รายการ', 'text', 6], ...ACC.slice(0, 2), ['ref', 'เลขที่บิล', 'text', 2]], moreT: 'ข้อมูลเช็ค', more: [['bank', 'ออกเช็คธนาคาร', 'text', 3], ['bankBr', 'สาขาธนาคาร', 'text', 3], ['chq', 'เลขที่เช็ค', 'text', 3], ['chqDate', 'ลงวันที่', 'date', 3]], sign: [['s1', 'ผู้ออกเอกสาร'], ['s2', 'ผู้ตรวจสอบ'], ['s3', 'ผู้อนุมัติ'], ['s4', 'ผู้บันทึกบัญชี']] },
+    ctrl: { name: 'ใบคุมเงินสดย่อย', max: 31, fields: [['branch', 'สาขา', 'text', [4, 6]], ['date', 'วันที่', 'date', [2, 6]], ['open', 'เงินสดย่อยตั้งต้น', 'money', 6, 'ใส่แล้วเว็บคิดยอดเงินคงเหลือให้ทุกแถว']], cols: [['d', 'วันที่จ่ายเงิน', 'date', 3], ['a', 'จำนวนเงิน', 'money', 3], ['t', 'รายการ', 'text', 6], ...ACC.slice(0, 2), ['ref', 'ลำดับที่', 'text', 2]], moreT: 'ข้อมูลเช็ค', more: [['bank', 'ออกเช็คธนาคาร', 'text', 3], ['bankBr', 'สาขาธนาคาร', 'text', 3], ['chq', 'เลขที่เช็ค', 'text', 3], ['chqDate', 'ลงวันที่', 'date', 3]], sign: [['s1', 'ผู้ออกเอกสาร'], ['s2', 'ผู้ตรวจสอบ'], ['s3', 'ผู้อนุมัติ'], ['s4', 'ผู้บันทึกบัญชี']] },
     prq: { name: 'ใบขอให้จ่ายเช็ค PRQ', max: 6, fields: [['date', 'วันที่', 'date', 3], ['no', 'ใบขอเลขที่', 'text', 3], ['dept', 'จากหน่วยงาน', 'text', 6], ['pay', 'จ่ายเช็คให้แก่', 'text', [4, 6]], ['want', 'ต้องการเช็ควันที่', 'date', [2, 6]]], cols: [['t', 'เพื่อชำระค่า', 'text', 6], ['br', 'สำหรับสาขา / หน่วยงาน', 'text', 3], ['a', 'จำนวนเงิน', 'money', 3]], papers: PAPERS, sign: [['s1', 'ผู้ขอเช็ค'], ['s1d', 'วันที่ผู้ขอเช็คลงชื่อ', 'date'], ['s2', 'ผู้อนุมัติ'], ['s2d', 'วันที่ผู้อนุมัติลงชื่อ', 'date']] } };
   // ใบที่เก็บเข้าแฟ้มได้ และใบคุมดึงไปรวมให้
   const FILED = ['cash', 'ride'], COMMON = ['code', 'branch', 'dept', 'name'];
 
-  const filled = (kind, s) => (s.rows || []).filter(r => KINDS[kind].cols.some(([k]) => k !== 'd' && String(r[k] ?? '').trim()));
+  // วันที่และลำดับที่ในใบคุมเว็บเติมให้เอง แถวที่มีแค่นั้นจึงยังนับว่าว่าง
+  const filled = (kind, s) => (s.rows || []).filter(r => KINDS[kind].cols.some(([k]) => k !== 'd' && !(kind === 'ctrl' && k === 'ref') && String(r[k] ?? '').trim()));
   const total = (kind, s) => filled(kind, s).reduce((t, r) => t + (money(r.a) || 0), 0);
 
   /* ---------- แฟ้มและใบคุม ----------
-     บิล = { id, k: ชนิดใบ, s: สิ่งที่กรอก } หนึ่งบิลเป็นหนึ่งแถวในใบคุม เลขที่บิลลงช่องอ้างถึง */
+     บิล = { id, k: ชนิดใบ, s: สิ่งที่กรอก } หนึ่งบิลเป็นหนึ่งแถวในใบคุม เลขที่บิลลงช่องลำดับที่ ช่องอ้างถึงเว้นว่างไว้ */
   function bill({ id, k, s }) {
     const rows = filled(k, s), all = n => [...new Set(rows.map(r => String(r[n] ?? '').trim()).filter(Boolean))], names = all('t'), f = s.f || {};
     let t = names.join(', '), n = names.length;
@@ -62,10 +63,10 @@ const FORMS = (() => {
   const collate = new Intl.Collator('en', { numeric: true }).compare, noKey = v => thai(v).trim();
   // เลขที่น้อยไปมาก (2 มาก่อน 10) เลขเดียวกันเรียงตามวันที่ ใบที่ไม่มีเลขที่อยู่ท้าย
   const byNo = (a, b) => !noKey(a.ref) - !noKey(b.ref) || collate(noKey(a.ref), noKey(b.ref)) || collate(a.d || '', b.d || '');
-  // รวมบิลในแฟ้มกับรายการที่พิมพ์เพิ่มในใบคุม เกิน 31 แถวขึ้นแผ่นใหม่ ลำดับและยอดต่อเนื่องกัน แผ่นสุดท้ายจึงเป็นยอดของทุกบิล
+  // รวมบิลในแฟ้มกับรายการที่พิมพ์เพิ่มในใบคุม เกิน 31 แถวขึ้นแผ่นใหม่ ยอดต่อเนื่องกัน แผ่นสุดท้ายจึงเป็นยอดของทุกบิล
   function book(bills, s) {
     const list = [...bills.map(bill), ...filled('ctrl', s)].sort(byNo), max = KINDS.ctrl.max, pages = []; let before = 0;
-    for (let i = 0; !i || i < list.length; i += max) { const rows = list.slice(i, i + max); pages.push({ f: s.f, rows, from: i, before }); before += total('ctrl', { rows }); }
+    for (let i = 0; !i || i < list.length; i += max) { const rows = list.slice(i, i + max); pages.push({ f: s.f, rows, before }); before += total('ctrl', { rows }); }
     return { list, pages, total: before };
   }
   // เลขที่ถัดไป: เพิ่มเลขชุดท้ายที่ไม่ใช่ปี คงเลขศูนย์นำหน้าไว้ (0012/2569 → 0013/2569)
@@ -106,10 +107,10 @@ const FORMS = (() => {
       }
       if (kind === 'ctrl') {
         put(f.branch, 1181, 698, 545); put(date?.long, 2122, 698, 600);
-        const open = money(f.open), y0 = i => 896 + i * 64.03, from = s.from || 0; let run = s.before || 0;
+        const open = money(f.open), y0 = i => 896 + i * 64.03; let run = s.before || 0;
         rows.forEach((r, i) => {
-          const y = mid(y0(i), y0(i + 1), 36) + 3, c = money(r.a); put(i + 1 + from, 160, y, 120, 36); put(day(r.d)?.short, 365, y, 260, 36); put(r.t, 861, y, 688, 36, 64);
-          put(r.gl, 1296, y, 144, 36); put(r.sub, 1452, y, 146, 36); put(r.ref, 1610, y, 146, 36); cash(c, 1824, 250, 2012, y, 38); run += c || 0;
+          const y = mid(y0(i), y0(i + 1), 36) + 3, c = money(r.a); put(noKey(r.ref), 160, y, 120, 36); put(day(r.d)?.short, 365, y, 260, 36); put(r.t, 861, y, 688, 36, 64);
+          put(r.gl, 1296, y, 144, 36); put(r.sub, 1452, y, 146, 36); cash(c, 1824, 250, 2012, y, 38); run += c || 0;
           if (open != null && c != null) cash(open - run, 2199, 250, 2388, y, 38);
         });
         const y = mid(2883, 2941, 42); if (run) { cash(run, 1824, 250, 2012, y, 42); if (open != null) cash(open - run, 2199, 250, 2388, y, 42); }

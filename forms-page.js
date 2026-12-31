@@ -15,7 +15,9 @@ const FORMPAGE = (() => {
   const plainSlip = s => { const { id, auto, edited, ...x } = s; return JSON.parse(JSON.stringify(x)); };
   const count = () => `${bills.length} ใบ รวม ${show(FORMS.book(bills, { f: {}, rows: [] }).total)} บาท`;
   const folder = () => { $('foldN').textContent = bills.length ? count() : 'ยังไม่มีบิล'; };
-  const lastNo = () => { const a = FORMS.book(bills, { f: {}, rows: [] }).list.filter(b => FORMS.noKey(b.ref)); return a.length ? a[a.length - 1].ref : ''; };
+  const lastNo = () => { const a = FORMS.book(bills, kept.d.ctrl?.[0]?.rows ? kept.d.ctrl[0] : { f: {}, rows: [] }).list.filter(b => FORMS.noKey(b.ref)); return a.length ? a[a.length - 1].ref : ''; };
+  // เลขลำดับให้บิลที่เพิ่มเองในใบคุม ข้ามเลขที่แถวอื่นจองไว้แล้ว
+  const newNo = rows => { let n = FORMS.nextNo(lastNo()); while (n && rows.some(r => FORMS.noKey(r.ref) === n)) n = FORMS.nextNo(n); return n; };
   const script = src => scripts[src] ??= new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete scripts[src]; s.remove(); no(new Error('load')); }; document.head.append(s); });
   const picture = async pair => { const i = new Image(); i.src = URL.createObjectURL(new Blob([await FORMS.unlock(dir, pair)], { type: 'image/webp' })); await i.decode(); return i; };
   const face = () => { if (!$('fmFont')) document.head.insertAdjacentHTML('beforeend', '<link id="fmFont" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@500&display=swap">'); const l = $('fmFont'); return (l.sheet ? Promise.resolve() : new Promise(ok => { l.onload = l.onerror = ok; setTimeout(ok, 4000); })).then(() => document.fonts.load('500 40px Sarabun', 'กA1')).catch(() => {}); };
@@ -189,7 +191,7 @@ const FORMPAGE = (() => {
     else if (b.id === 'fmEmpty') again(b, `กดอีกครั้งเพื่อลบทั้ง ${bills.length} ใบ`, () => { change(x => x.splice(0)); form(); });
     else if (b.id === 'fmClear') again(b, 'กดอีกครั้งเพื่อล้าง', clear);
     else if (b.id === 'fmCopy') { slips()[1] = plainSlip(slips()[0]); form(); keep(); $('fmForm').querySelector('[data-side="1"]').focus(); }
-    else if (b.id === 'fmAdd') { s.rows.push(kind === 'ctrl' ? { d: s.rows[s.rows.length - 1]?.d || today() } : {}); rows(); const i = s.rows.length - 1; $(`fm-${kind === 'ctrl' ? 'd' : 't'}-${i}`).focus(); }
+    else if (b.id === 'fmAdd') { s.rows.push(kind === 'ctrl' ? { d: s.rows[s.rows.length - 1]?.d || today(), ref: newNo(s.rows) } : {}); rows(); const i = s.rows.length - 1; $(`fm-${kind === 'ctrl' ? 'd' : 't'}-${i}`).focus(); }
     else if ('del' in b.dataset) { const i = +b.closest('.fmR').dataset.i; s.rows.splice(i, 1); rows(); ($(`fm-t-${Math.min(i, s.rows.length - 1)}`) || $('fmAdd')).focus(); }
   });
   $('fmLook').addEventListener('click', e => { const b = e.target.closest('button'); if (b) look([...$('fmLook').children].indexOf(b)); });

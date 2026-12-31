@@ -35,6 +35,11 @@ test('แฟ้ม: หนึ่งบิลหนึ่งแถว เรี�
   assert.deepEqual(F.book([B('PC-0010/2569', '1'), B('PC-0009/2569', '1')], { f: {}, rows: [] }).list.map(r => r.ref), ['PC-0009/2569', 'PC-0010/2569']);
   assert.deepEqual(F.book([], { f: {}, rows: [] }).pages.map(p => p.rows.length), [0]);
 });
+test('ใบคุม: ลำดับที่คือเลขที่ของใบย่อย ช่องอ้างถึงเว้นว่าง', () => {
+  const b = F.book([B('10', '1', { rows: [{ t: 'ก', a: '1', ref: 'อ้าง1' }] }), B(' ๓ ', '2', { k: 'ride' }), B('', '3')], { f: {}, rows: [{ t: 'ข', a: '4', ref: '5' }, { d: '2026-12-01', ref: '11' }] });
+  assert.equal(b.list.length, 4); const o = F.ops('ctrl', b.pages).filter(x => x.t && x.y > 880 && x.y < 2880); assert.deepEqual(o.filter(x => x.x < 230).map(x => x.t), ['3', '5', '10']);
+  assert.equal(o.filter(x => x.x > 1530 && x.x < 1690).length, 0); assert.ok(!texts('ctrl', b.pages).includes('อ้าง1'));
+});
 test('แฟ้ม: บิลที่มีหลายรายการรวมเป็นแถวเดียว', () => {
   const r = F.bill(B('7', '', { rows: [{ t: 'น้ำแข็ง', a: '100', gl: '5210', sub: '1' }, {}, { t: 'ถุง', a: '50.5', gl: '5210', sub: '2' }] })); assert.deepEqual([r.t, r.a, r.gl, r.sub, r.ref], ['น้ำแข็ง, ถุง', '150.50', '5210', '1, 2', '7']);
   assert.equal(F.bill(B('8', '', { k: 'ride', f: { from: 'ก', to: 'ข' }, rows: [{ a: '40' }] })).t, 'ค่าพาหนะ ก - ข');
