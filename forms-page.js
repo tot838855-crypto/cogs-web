@@ -79,7 +79,11 @@ const FORMPAGE = (() => {
     : '<p class="fmNo">กรอกใบเบิกเงินสดย่อยหรือใบเบิกค่าพาหนะ แล้วกด “บันทึก” บิลจะเข้าแฟ้ม เรียงตามเลขที่ และรวมยอดที่นี่</p>'); };
   // ช่องของ PRQ ในหน้าใบคุม
   const ask = (n, w, hint, t) => { const x = [...KINDS.prq.fields, ...KINDS.prq.cols, ...KINDS.prq.sign].find(x => x[0] === n); return cell('fq-' + n, [n, t || x[1], x?.[2] || 'text', w, hint], asked()[n], 'data-q'); };
-  const askHtml = () => `<div class="fmQ"><h3>ใบขอให้จ่ายเช็ค PRQ</h3><div class="fmG">${ask('pay', 6) + ask('br', 3, '', 'สาขา / หน่วยงาน') + ask('s1', 3)}</div></div>`
+  // ผู้รับเงินมีชื่อแล้วล็อกไว้ ไม่ให้เผลอแก้หรือลบ ต้องกดแก้ไขสองครั้งถึงจะพิมพ์ได้ พิมพ์เสร็จล็อกกลับเอง
+  let payOpen = false;
+  const payHtml = () => ask('pay', 6).replace(/<\/div>$/, '<div class="fmLock" id="fqLock" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 9h9a1.3 1.3 0 0 1 1.3 1.3v5.2a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3v-5.2A1.3 1.3 0 0 1 5.5 9ZM7 9V6.4a3 3 0 0 1 6 0V9"/></svg><span></span><button type="button" class="btn" id="fqOpen">แก้ไข</button></div></div>');
+  const payLock = () => { const i = $('fq-pay'); if (!i) return; const t = i.value.trim(), on = !!t && !payOpen; i.hidden = on; $('fqLock').hidden = !on; $('fqLock').querySelector('span').textContent = t; };
+  const askHtml = () => `<div class="fmQ"><h3>ใบขอให้จ่ายเช็ค PRQ</h3><div class="fmG">${payHtml() + ask('br', 3, '', 'สาขา / หน่วยงาน') + ask('s1', 3)}</div></div>`
     + part('ช่องอื่นใน PRQ', ask('t', 6, 'เว้นว่างไว้ เว็บใส่งวดวันที่ตามใบคุมให้') + ask('no', 3) + ask('want', 3) + ask('dept', 3) + ask('s2', 3) + KINDS.prq.papers.map(([k, t]) => ask('x' + k, 3, '', k === 'oth' ? 'เอกสารแนบอื่น ๆ' : t + ' (ฉบับ)')).join(''))
     + (prqs().length ? `<div class="fmBH"><h3>PRQ อื่นในแฟ้ม</h3></div><ul class="fmB">${prqs().map(b => { const x = FORMS.bill(b); return `<li><button type="button" data-bill="${esc(b.id)}"><b>${esc(x.ref || 'PRQ')}</b><span>${esc(x.t || KINDS.prq.name)}<small>${esc([FORMS.day(x.d)?.long, b.s.f.pay].filter(Boolean).join(' · '))}</small></span><i>${esc(x.a)}</i></button></li>`; }).join('')}</ul>` : '');
   const put = (id, html) => { const el = $(id); if (el && el._h !== html) el.innerHTML = el._h = html; };
@@ -95,7 +99,7 @@ const FORMPAGE = (() => {
       + part('ชื่อใต้ช่องลายเซ็น', K.sign.map(([k, t, y]) => field([k, t, y || 'text', 3], s)).join(''))
       + (kind === 'ctrl' ? askHtml() : '')
       + (editing ? '' : '<button type="button" class="btn quiet" id="fmClear">ล้างฟอร์ม</button>');
-    sums(); paint();
+    payLock(); sums(); paint();
   }
   const rows = () => { touch(); $('fmRows').innerHTML = rowsHtml(slip()); sums(); paint(); keep(); };
   function sums() {
@@ -206,13 +210,14 @@ const FORMPAGE = (() => {
     sums(); paint(); keep();
   });
   $('fmForm').addEventListener('focusout', e => {
-    const el = e.target; if (el.id === 'fq-pay') sums(); if (!('money' in (el.dataset || {})) || !check(el)) return;
+    const el = e.target; if (el.id === 'fq-pay') { payOpen = false; payLock(); sums(); } if (!('money' in (el.dataset || {})) || !check(el)) return;
     const v = money(el.value); if (v != null && el.value !== show(v)) { el.value = show(v); if (el.dataset.f) slip().f[el.dataset.f] = el.value; else slip().rows[+el.closest('.fmR').dataset.i][el.dataset.c] = el.value; keep(); }
   });
   $('fmForm').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const s = slip();
     if (b.dataset.side) { side = +b.dataset.side; form(); $('fmForm').querySelector(`[data-side="${side}"]`).focus(); }
     else if (b.dataset.bill) { const x = readBook().find(y => y.id === b.dataset.bill); if (x) open(x.k, x); else form(); }
+    else if (b.id === 'fqOpen') again(b, 'กดอีกครั้งเพื่อแก้', () => { payOpen = true; payLock(); const i = $('fq-pay'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); });
     else if (b.id === 'fmPay') { $('fq-pay').scrollIntoView({ block: 'center' }); $('fq-pay').focus(); }
     else if (b.id === 'fmEmpty') again(b, `กดอีกครั้งเพื่อลบทั้ง ${bills.length} ใบ`, () => { change(x => x.splice(0)); nextRound(); form(); });
     else if (b.id === 'fmClear') again(b, 'กดอีกครั้งเพื่อล้าง', clear);
