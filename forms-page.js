@@ -24,6 +24,14 @@ const FORMPAGE = (() => {
   const picture = async pair => { const i = new Image(); i.src = URL.createObjectURL(new Blob([await FORMS.unlock(dir, pair)], { type: 'image/webp' })); await i.decode(); return i; };
   const face = () => { if (!$('fmFont')) document.head.insertAdjacentHTML('beforeend', '<link id="fmFont" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@500&display=swap">'); const l = $('fmFont'); return (l.sheet ? Promise.resolve() : new Promise(ok => { l.onload = l.onerror = ok; setTimeout(ok, 4000); })).then(() => document.fonts.load('500 40px Sarabun', 'กA1')).catch(() => {}); };
 
+  // ผู้รับเงินกลาง ใช้ทุกร้าน มากับภาพปกแบบเข้ารหัส ร้านที่พิมพ์เองเป็นคนอื่นใช้ของร้านนั้น ลบให้ว่างกลับมาใช้ชื่อกลาง
+  let payee = '';
+  async function shared() {
+    try { payee = typeof FORM_PAYEE === 'undefined' ? '' : new TextDecoder().decode(await FORMS.unlock(dir, FORM_PAYEE)); } catch { payee = ''; }
+    const q = kept.q, acc = s => String(s ?? '').replace(/\D/g, ''); if (q?.pay && !q.mine && acc(payee) && acc(q.pay) === acc(payee)) { delete q.pay; keep(); } // เคยพิมพ์บัญชีเดียวกันไว้ก่อนมีชื่อกลาง
+    if ($('formw').open && kind === 'ctrl') { payLock(); sums(); paint(); }
+  }
+
   /* ---------- การ์ดในแท็บไฟล์ร้าน ---------- */
   function cards(root, words, on) {
     if (root !== dir) { dir = root; small = null; for (const k in bases) delete bases[k]; }
@@ -31,7 +39,7 @@ const FORMPAGE = (() => {
     $('forms').hidden = !on || !list.length; if ($('forms').hidden) return false; $('fold').hidden = !list.some(([k]) => k === 'ctrl'); folder();
     const key = list.map(([k]) => k).join() + dir; if (cardKey === key) return true; cardKey = key;
     $('formList').innerHTML = list.map(([k, v]) => `<li><button type="button" class="fcard" data-k="${k}"><span class="ph" data-k="ฟอร์ม"></span><b>${esc(v.name)}</b><small>กรอกในเว็บ</small></button></li>`).join('');
-    small ??= script('forms-cover.js?v=d5bf4089').then(async () => Object.fromEntries(await Promise.all(Object.keys(KINDS).map(async k => [k, (await picture(FORM_COVER[k])).src])))).catch(() => { small = null; cardKey = ''; return {}; });
+    small ??= script('forms-cover.js?v=e5dd4a0b').then(shared).then(async () => Object.fromEntries(await Promise.all(Object.keys(KINDS).map(async k => [k, (await picture(FORM_COVER[k])).src])))).catch(() => { small = null; cardKey = ''; return {}; });
     small.then(src => { for (const b of $('formList').querySelectorAll('.fcard')) if (src[b.dataset.k] && !b.querySelector('img')) { const i = new Image(); i.alt = ''; i.src = src[b.dataset.k]; b.querySelector('.ph').append(i); } });
     return true;
   }
@@ -60,13 +68,13 @@ const FORMPAGE = (() => {
   }
 
   // PRQ ที่ต่อจากใบคุม: วันที่ งวด และยอดมาจากใบคุมเสมอ ช่องอื่นพิมพ์ในหน้าใบคุม เก็บใน kept.q เพราะผู้รับเงินใช้ซ้ำทุกงวด
-  const asked = () => { const q = kept.q || {}; return { ...q, pay: q.pay ?? '', br: q.br ?? ctrl().f.branch ?? '', s1: q.s1 ?? kept.me.name ?? '', dept: q.dept ?? (kept.me.dept || DEPT) }; };
+  const asked = () => { const q = kept.q || {}; return { ...q, pay: String(q.pay ?? '').trim() ? q.pay : payee, br: q.br ?? ctrl().f.branch ?? '', s1: q.s1 ?? kept.me.name ?? '', dept: q.dept ?? (kept.me.dept || DEPT) }; };
   function prq() {
     const sum = sumAll(), q = asked(), d = ctrl().f.date; if (!sum) return null;
     return { f: { ...q, date: d, s1d: q.s1.trim() ? d : '' }, on: {}, rows: [{ t: q.t?.trim() || `ชำระค่าเงินสดย่อย ${FORMS.dmy(d) && `งวดวันที่ ${FORMS.dmy(d)}`}`, br: q.br, a: show(sum) }] };
   }
   // ขึ้นงวดใหม่เก็บไว้แค่ช่องที่ใช้ซ้ำ
-  const nextRound = () => { const { pay, br, s1, dept } = kept.q || {}; kept.q = JSON.parse(JSON.stringify({ pay, br, s1, dept })); keep(); };
+  const nextRound = () => { const { pay, mine, br, s1, dept } = kept.q || {}; kept.q = JSON.parse(JSON.stringify({ pay, mine, br, s1, dept })); keep(); };
 
   /* ---------- ช่องกรอก ---------- */
   const NUM = { money: 'decimal', num: 'decimal' };
@@ -82,7 +90,7 @@ const FORMPAGE = (() => {
   // ผู้รับเงินมีชื่อแล้วล็อกไว้ ไม่ให้เผลอแก้หรือลบ ต้องกดแก้ไขสองครั้งถึงจะพิมพ์ได้ พิมพ์เสร็จล็อกกลับเอง
   let payOpen = false;
   const payHtml = () => ask('pay', 6).replace(/<\/div>$/, '<div class="fmLock" id="fqLock" hidden><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 9h9a1.3 1.3 0 0 1 1.3 1.3v5.2a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3v-5.2A1.3 1.3 0 0 1 5.5 9ZM7 9V6.4a3 3 0 0 1 6 0V9"/></svg><span></span><button type="button" class="btn" id="fqOpen">แก้ไข</button></div></div>');
-  const payLock = () => { const i = $('fq-pay'); if (!i) return; const t = i.value.trim(), on = !!t && !payOpen; i.hidden = on; $('fqLock').hidden = !on; $('fqLock').querySelector('span').textContent = t; };
+  const payLock = () => { const i = $('fq-pay'); if (!i) return; if (document.activeElement !== i) i.value = asked().pay; const t = i.value.trim(), on = !!t && !payOpen; i.hidden = on; $('fqLock').hidden = !on; $('fqLock').querySelector('span').textContent = t; };
   const askHtml = () => `<div class="fmQ"><h3>ใบขอให้จ่ายเช็ค PRQ</h3><div class="fmG">${payHtml() + ask('br', 3, '', 'สาขา / หน่วยงาน') + ask('s1', 3)}</div></div>`
     + part('ช่องอื่นใน PRQ', ask('t', 6, 'เว้นว่างไว้ เว็บใส่งวดวันที่ตามใบคุมให้') + ask('no', 3) + ask('want', 3) + ask('dept', 3) + ask('s2', 3) + KINDS.prq.papers.map(([k, t]) => ask('x' + k, 3, '', k === 'oth' ? 'เอกสารแนบอื่น ๆ' : t + ' (ฉบับ)')).join(''))
     + (prqs().length ? `<div class="fmBH"><h3>PRQ อื่นในแฟ้ม</h3></div><ul class="fmB">${prqs().map(b => { const x = FORMS.bill(b); return `<li><button type="button" data-bill="${esc(b.id)}"><b>${esc(x.ref || 'PRQ')}</b><span>${esc(x.t || KINDS.prq.name)}<small>${esc([FORMS.day(x.d)?.long, b.s.f.pay].filter(Boolean).join(' · '))}</small></span><i>${esc(x.a)}</i></button></li>`; }).join('')}</ul>` : '');
@@ -202,7 +210,7 @@ const FORMPAGE = (() => {
   $('formList').addEventListener('click', e => { const b = e.target.closest('.fcard'); if (b) open(b.dataset.k); });
   $('fmForm').addEventListener('submit', e => e.preventDefault());
   $('fmForm').addEventListener('input', e => {
-    const el = e.target, s = slip(), { f, c, on, q } = el.dataset; touch(); if (q) (kept.q ??= {})[q] = el.value;
+    const el = e.target, s = slip(), { f, c, on, q } = el.dataset; touch(); if (q) { (kept.q ??= {})[q] = el.value; if (q === 'pay') kept.q.mine = 1; }
     if (f) { s.f[f] = el.value; if (COMMON.includes(f) && !editing) kept.me[f] = el.value; }
     if (c) s.rows[+el.closest('.fmR').dataset.i][c] = el.value;
     if (on) { s.on[on] = el.checked; const x = $('fmForm').querySelector(`[data-for="${on}"]`); if (x) { x.hidden = !el.checked; if (el.checked) x.querySelector('input').focus(); } }
@@ -210,7 +218,7 @@ const FORMPAGE = (() => {
     sums(); paint(); keep();
   });
   $('fmForm').addEventListener('focusout', e => {
-    const el = e.target; if (el.id === 'fq-pay') { payOpen = false; payLock(); sums(); } if (!('money' in (el.dataset || {})) || !check(el)) return;
+    const el = e.target; if (el.id === 'fq-pay') { payOpen = false; el.value = asked().pay; payLock(); sums(); } if (!('money' in (el.dataset || {})) || !check(el)) return;
     const v = money(el.value); if (v != null && el.value !== show(v)) { el.value = show(v); if (el.dataset.f) slip().f[el.dataset.f] = el.value; else slip().rows[+el.closest('.fmR').dataset.i][el.dataset.c] = el.value; keep(); }
   });
   $('fmForm').addEventListener('click', e => {
