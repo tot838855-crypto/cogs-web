@@ -75,3 +75,25 @@ test('ภาพฟอร์มเปิดได้ด้วยกุญแจ�
   const iv = new Uint8Array(12), d = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await F.aes('โฟลเดอร์สมมติ', 'encrypt'), Uint8Array.from([1, 2, 3]))), p = [iv, d].map(u => Buffer.from(u).toString('base64'));
   assert.deepEqual([...await F.unlock('โฟลเดอร์สมมติ', p)], [1, 2, 3]); await assert.rejects(F.unlock('อื่น', p));
 });
+const LONG = 'ค่าจัดส่งไก่สดจากร้าน สาขาหนึ่ง มายังร้าน สาขาสองตึกใหม่ชั้นล่าง', line = (k, s) => F.ops(k, s).filter(o => o.h);
+test('รายการยาวขึ้นแถวใหม่ ตัวไม่ซ้อนในแถวเดียว และรายการถัดไปเลื่อนลง', () => {
+  for (const [k, size, step] of [['cash', 40, 71], ['ride', 46, 117], ['ctrl', 36, 64]]) {
+    const o = line(k, [{ f: {}, rows: [{ t: LONG, a: '10' }, { t: 'สั้น', a: '20' }] }]); assert.equal(o.length, 3, k); assert.equal(o[0].t + ' ' + o[1].t, LONG, k); assert.ok(o[0].s >= size * .83, k);
+    for (const [a, b] of [[0, 1], [1, 2]]) assert.ok(Math.abs(o[b].y - o[a].y - step) < 4, k + ' ห่างหนึ่งแถว'); assert.equal(at(k, [{ f: {}, rows: [{ t: LONG, a: '10' }, { t: 'สั้น', a: '20' }] }], '20')[0].y, o[2].y, k + ' ยอดตรงแถวแรกของรายการ');
+  }
+  assert.equal(line('ctrl', [{ f: {}, rows: [{ t: 'ค่าน้ำแข็ง', a: '1' }] }])[0].s, 36);
+});
+test('แถวไม่พอ: ไม่มีรายการหาย ไม่เกินแถวของฟอร์ม ข้อความครบทุกตัว', () => {
+  for (const k of ['cash', 'ride', 'ctrl', 'prq']) for (let n = 1; n <= F.KINDS[k].max; n++) {
+    const a = F.place(Array.from({ length: n }, (_, i) => ({ t: LONG.repeat(i % 3 + 1) })), k); assert.equal(a.length, n); assert.ok(a[n - 1].i + a[n - 1].a.length <= F.KINDS[k].max, k + n);
+    a.forEach((x, i) => { assert.equal(x.a.join('').replace(/ /g, ''), LONG.repeat(i % 3 + 1).replace(/ /g, '')); if (i) assert.equal(x.i, a[i - 1].i + a[i - 1].a.length); });
+  }
+});
+test('ใบคุม: ชื่อยาวกินหลายแถว ขึ้นแผ่นใหม่โดยไม่ผ่าบิล ยอดยังครบ', () => {
+  const b = F.book(Array.from({ length: 40 }, (_, i) => B(String(i + 1), '10', { rows: [{ t: LONG, a: '10' }] })), { f: { open: '1000' }, rows: [] }), n = F.place([{ t: LONG }], 'ctrl')[0].a.length;
+  assert.equal(n, 2); assert.deepEqual(b.pages.map(p => p.rows.length), [15, 15, 10]); assert.deepEqual(b.pages.map(p => p.before), [0, 15000, 30000]); assert.equal(b.total, 40000); assert.ok(texts('ctrl', [b.pages[2]]).includes('400') && texts('ctrl', [b.pages[2]]).includes('600'));
+});
+test('ตัดแถว: ไม้ยมกไม่ขึ้นต้นแถว วงเล็บไม่ค้าง คำเดียวยาวมากไม่ค้างโปรแกรม', () => {
+  for (let i = 1; i < 30; i++) { const { a } = F.wrap('ก'.repeat(i) + ' ของใช้ต่าง ๆ (ถุงมือ) และอื่น ๆ (ผ้าเช็ดโต๊ะ) สำหรับร้าน', 300, 36); for (const x of a) assert.ok(!/^[ๆ)]/.test(x) && !/\($/.test(x), x); }
+  assert.deepEqual(F.wrap('x'.repeat(200), 300, 36).a.length, 1); assert.deepEqual(F.wrap('', 300, 36).a, ['']);
+});
