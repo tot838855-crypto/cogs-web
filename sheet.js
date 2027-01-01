@@ -13,12 +13,12 @@ const SALES = (() => {
   const body = text => { const a = text.indexOf('{'), b = text.lastIndexOf('}'); if (a < 0 || b < a) throw err('closed'); let j; try { j = JSON.parse(text.slice(a, b + 1)); } catch { throw err('closed'); } if (j.status !== 'error') return j.table; if (/denied|auth|permission/i.test(JSON.stringify(j.errors ?? ''))) throw err('closed'); return null; };
   // ตาราง Date | Day | … | Actual Sales | … | Waste หาคอลัมน์จากหัวตาราง ไม่ใช่ลำดับ
   function daily(table) {
-    const at = n => table.cols.findIndex(c => String(c.label ?? '').trim().toLowerCase() === n), [d, w, s, x] = ['date', 'day', 'actual sales', 'waste'].map(at);
+    const at = n => table.cols.findIndex(c => String(c.label ?? '').trim().toLowerCase() === n), [d, w, s, x, tc, ta] = ['date', 'day', 'actual sales', 'waste', 'tc', 'ta'].map(at);
     if (d < 0 || s < 0 || x < 0) return null;
     const val = (r, i) => { const v = r.c?.[i]?.v; return typeof v === 'number' && isFinite(v) ? v : null; }, days = new Map();
     for (const r of table.rows) {
       const raw = r.c?.[d]?.v, n = typeof raw === 'number' ? raw : +(/^Date\(\d+,\d+,(\d+)/.exec(raw ?? '') || [])[1] || +raw;
-      if (Number.isInteger(n) && n >= 1 && n <= 31 && !days.has(n)) days.set(n, { sale: val(r, s), waste: val(r, x), wd: String(w < 0 ? '' : r.c?.[w]?.v ?? '').slice(0, 3).toLowerCase() });
+      if (Number.isInteger(n) && n >= 1 && n <= 31 && !days.has(n)) days.set(n, { sale: val(r, s), waste: val(r, x), tc: val(r, tc), ta: val(r, ta), wd: String(w < 0 ? '' : r.c?.[w]?.v ?? '').slice(0, 3).toLowerCase() });
     }
     return days.size ? days : null;
   }
@@ -51,7 +51,7 @@ const SALES = (() => {
     // รวมยอดตั้งแต่ start ถึง end (YYYY-MM-DD) นับทั้งสองวัน
     return async function total(tabText, center, start, end) {
       const list = codes(tabText); if (!list.length) throw err('code');
-      const out = { sale: 0, waste: 0, tabs: [], store: '', mine: true, noSale: [], noWaste: [], last: null, days: [] };
+      const out = { sale: 0, waste: 0, tabs: [], store: '', mine: true, noSale: [], noWaste: [], last: null, days: [], tc: 0, ta: null, noTc: [] }; let gross = 0, bills = 0;
       let [y, m] = start.split('-').map(Number); const [ey, em] = end.split('-').map(Number), jobs = [];
       for (; y < ey || (y === ey && m <= em); m === 12 ? (y++, m = 1) : m++) jobs.push([y, m, month(list, center, y, m)]);
       await Promise.all(jobs.map(j => j[2]));
@@ -62,9 +62,12 @@ const SALES = (() => {
           const iso = pre + String(d).padStart(2, '0'); if (iso < start || iso > end) continue;
           const v = h.days.get(d); if (!(v?.sale > 0)) { out.noSale.push(iso); continue; }
           out.sale += v.sale; out.last = iso; out.days.push([iso, v.sale]); if (v.waste == null) out.noWaste.push(iso); else out.waste += v.waste;
+          // TA ของช่วง = ยอดบิลรวม ÷ จำนวนบิล ไม่ใช่เฉลี่ย TA รายวัน
+          if (v.tc > 0) { out.tc += v.tc; if (v.ta > 0) { gross += v.ta * v.tc; bills += v.tc; } } else out.noTc.push(iso);
         }
       }
       out.sale = Math.round(out.sale * 100) / 100; out.waste = Math.round(out.waste * 100) / 100;
+      out.ta = bills ? Math.round(gross / bills * 100) / 100 : null;
       out.blank = !out.waste && out.noWaste.length > 0; // ชีตยังไม่ลง Waste เลยสักวัน
       out.ready = out.last === end; // วันสุดท้ายยังไม่กรอก = ยอดยังไม่ครบ ยังไม่เอาไปใช้
       return out;

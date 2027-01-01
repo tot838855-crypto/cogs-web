@@ -38,5 +38,24 @@ const SUMPIC = (() => {
     });
     return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png'));
   }
-  return { draw };
+  /* สรุปเดือน: d = {title, when, note, rows: [{name, th, baht, v, state, main}]} */
+  async function month(d) {
+    await ready([d.title, d.when, d.note, ...d.rows.flatMap(r => [r.name, r.th])].join(' ') + ' 0123456789.,%–- บาท');
+    const ROW = 122, top = d.note ? 262 : 216, H = top + ROW * d.rows.length + 56, x = 56, w = W - x * 2, h = ROW * d.rows.length, c = document.createElement('canvas'); c.width = W * X; c.height = H * X;
+    const g = c.getContext('2d'); g.scale(X, X); g.textBaseline = 'alphabetic';
+    const text = (t, x, y, f, color, right) => { g.font = f; g.fillStyle = color; g.textAlign = right ? 'right' : 'left'; g.fillText(t, x, y); };
+    g.fillStyle = '#06180f'; g.fillRect(0, 0, W, H);
+    text(d.title, M, 112, fit(g, d.title, 600, 64, W - M * 2, HEAD), '#fff'); text(d.when, M, 168, fit(g, d.when, 500, 32, W - M * 2, BODY), '#d5e2db');
+    if (d.note) text(d.note, M, 214, fit(g, d.note, 500, 30, W - M * 2, BODY), '#ffd792');
+    frame(g, x, top, w, h, 26); g.save(); g.clip();
+    d.rows.forEach((r, i) => { if (r.main) { g.fillStyle = '#3a3112'; g.fillRect(x, top + ROW * i, w, ROW); } if (i) { g.fillStyle = r.main ? '#ffd792b3' : '#ffffff3d'; g.fillRect(x, top + ROW * i - 1, w, 2); } });
+    g.restore(); frame(g, x, top, w, h, 26); g.lineWidth = 3; g.strokeStyle = '#d9b77c'; g.stroke();
+    const P = 32, V = font(600, 46, HEAD), e = x + w - P; g.font = V; const mid = e - Math.max(...d.rows.filter(r => r.baht).map(r => g.measureText(r.v).width), 0) - 44;
+    d.rows.forEach((r, i) => {
+      const y = top + ROW * i; text(r.name, x + P, y + 56, font(600, 37, HEAD), r.main ? '#ffd792' : '#fff'); text(r.th, x + P, y + 94, font(500, 26, BODY), r.main ? '#f2e3bd' : '#c3d3cb');
+      text(r.v, e, y + 77, V, r.main ? '#ffd792' : { over: '#ff9f88', ok: '#86e0ae' }[r.state] || '#fff', true); if (r.baht) text(r.baht, mid, y + 74, font(500, 32, BODY), r.main ? '#f2e3bd' : '#d5e2db', true);
+    });
+    return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png'));
+  }
+  return { draw, month };
 })();

@@ -341,9 +341,22 @@ const COGS = (() => {
     return { n, per: avg.map(v => v / all), real: false };
   }
 
+  // ค่าแรง (COL) ของเดือนใช้รอบพนักงาน: วันที่ 21 เดือนก่อน ถึง 20 เดือนนี้
+  const PAY = { full: 16000, part: 10400 };
+  function payRound(end) {
+    const [y, m] = end.split('-').map(Number), two = n => String(n).padStart(2, '0');
+    return { start: `${m === 1 ? y - 1 : y}-${two(m === 1 ? 12 : m - 1)}-21`, end: `${y}-${two(m)}-20` };
+  }
+  // s = {full, part: จำนวนคน, fullB, partB: ยอดเงินที่พิมพ์แทน, all: ยอดรวมที่พิมพ์แทน} ไม่มีอะไรเลย = null
+  function labor(s = {}) {
+    const one = k => s[k + 'B'] ?? (s[k] == null ? null : s[k] * PAY[k]), full = one('full'), part = one('part');
+    const sum = full == null && part == null ? null : Math.round(((full || 0) + (part || 0)) * 100) / 100;
+    return { full, part, sum, total: s.all ?? sum, typed: s.all != null ? 'all' : s.fullB != null || s.partB != null ? 'row' : '' };
+  }
+
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, counted, today, addDays, analyze, rule, itemKey, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, counted, today, addDays, analyze, rule, itemKey, PAY, payRound, labor, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;

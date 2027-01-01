@@ -3,7 +3,7 @@ const S = require('../sheet.js');
 const ID = 'TEST_sheet_id_0123456789_abcdefghijk', WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 // ชีตจำลอง: ยอดขาย = วันที่ × 1000, Waste = วันที่ × 10
 const tab = (y, m, store, f = {}) => ({ store, y, m, rows: Array.from({ length: 31 }, (_, i) => { const d = i + 1, r = f[d] || {};
-  return { c: [{ v: d }, { v: WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] }, { v: 5e4 }, 'sale' in r ? (r.sale == null ? null : { v: r.sale }) : { v: d * 1000 * (f.k || 1) }, null, null, null, null, null, null, 'waste' in r ? (r.waste == null ? null : { v: r.waste }) : { v: d * 10 }] }; }) });
+  return { c: [{ v: d }, { v: WD[new Date(Date.UTC(y, m - 1, d)).getUTCDay()] }, { v: 5e4 }, 'sale' in r ? (r.sale == null ? null : { v: r.sale }) : { v: d * 1000 * (f.k || 1) }, null, null, null, 'tc' in r ? (r.tc == null ? null : { v: r.tc }) : { v: d * 10 }, { v: 100 + d }, null, 'waste' in r ? (r.waste == null ? null : { v: r.waste }) : { v: d * 10 }] }; }) });
 const HEAD = ['Date', 'Day', 'Target Sales', 'Actual Sales', 'Target MTD', 'Actual Sales MTD', 'Diff MTD', 'TC', 'TA', 'TA MTD', 'Waste'];
 const google = tabs => { const first = Object.keys(tabs)[0], log = []; const get = async u => {
   const q = new URL(u).searchParams, name = q.get('sheet'), t = tabs[name] || tabs[first]; log.push(name);
@@ -43,3 +43,12 @@ test('หลายตัวย่อ: เลือกแท็บที่ชื
   const one = await sum(tabs, 'AAA', 'Shop C', '2026-12-01', '2026-12-01'); assert.deepEqual([one.mine, one.store], [false, 'Shop A']);
 });
 test('ชีตที่ไม่ได้แชร์ให้ข้อความบอกสาเหตุ', () => fails(S.reader(ID, async () => '<html>Sign in</html>')('ABC', 'Shop A', '2026-12-01', '2026-12-02'), 'closed'));
+
+test('TC รวมเฉพาะวันในรอบ และ TA ถ่วงด้วยจำนวนบิล ไม่ใช่เฉลี่ยรายวัน', async () => {
+  const t = await sum({ DEC: all, 'ABC Dec.': tab(2026, 12, 'Shop A') }, 'ABC', 'Shop A', '2026-12-01', '2026-12-03');
+  assert.deepEqual([t.tc, t.ta, t.noTc], [60, Math.round((10 * 101 + 20 * 102 + 30 * 103) / 60 * 100) / 100, []]);
+});
+test('วันที่ไม่มี TC ถูกแจ้ง และไม่ทำให้ TA เพี้ยน', async () => {
+  const t = await sum({ DEC: all, 'ABC Dec.': tab(2026, 12, 'Shop A', { 2: { tc: null } }) }, 'ABC', 'Shop A', '2026-12-01', '2026-12-03');
+  assert.deepEqual([t.tc, t.ta, t.noTc, t.sale], [40, 102.5, ['2026-12-02'], 6000]);
+});

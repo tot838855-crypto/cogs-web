@@ -30,7 +30,7 @@
   document.querySelectorAll('.seg,.tabs').forEach(b => { b.classList.add('slides'); boxes.observe(b); [...b.children].forEach(c => boxes.observe(c)); fills.observe(b, { childList: true }); picks.observe(b, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'aria-current'] }); });
 
   /* ---------- กดปุ่ม: ยุบตามนิ้ว แสงกระจายจากจุดที่แตะ แล้วเด้งคืน ---------- */
-  const PRESS = '.btn,.drop,.seg button,.p3 button,.tabs a,.inputs button,summary';
+  const PRESS = '.btn,.drop,.seg button,.p3 button,.tabs a,.inputs button,.mStep button,summary';
   const ok = e => e && !e.disabled && e;
   // ปุ่มใหญ่ยุบน้อยกว่าปุ่มเล็ก ระยะที่ขอบขยับจึงใกล้เคียงกันทุกปุ่ม
   const give = el => { const w = el.offsetWidth, h = el.offsetHeight; return [Math.min(.09, 9.5 / w), Math.min(.17, 8 / h)]; };

@@ -137,3 +137,14 @@ test('ปรับราย Item มีผลกับ COG ล่วงหน้
   const cfg = { items: { [COGS.itemKey('ไก่')]: { bucket: 'none' } } }, A = COGS.today(NOW(), cnt()), B = COGS.today(NOW(), cnt(), {}, cfg);
   near(B.total.line.total.baht, A.total.line.total.baht - 7800); near(B.day.line.total.baht, A.day.line.total.baht - 800);
 });
+
+/* ---------- ค่าแรง (COL) ---------- */
+test('รอบพนักงาน 21 เดือนก่อน ถึง 20 เดือนนี้ ข้ามปีได้', () => {
+  assert.deepEqual(COGS.payRound('2026-12-31'), { start: '2026-11-21', end: '2026-12-20' });
+  assert.deepEqual(COGS.payRound('2027-01-05'), { start: '2026-12-21', end: '2027-01-20' });
+});
+test('COL = จำนวนคน × ค่าแรง ยอดที่พิมพ์ชนะ', () => {
+  assert.equal(COGS.labor({ full: 6, part: 11 }).total, 210400); assert.equal(COGS.labor().total, null); assert.equal(COGS.labor({ full: 0 }).total, 0);
+  const row = COGS.labor({ full: 6, part: 11, partB: 108750.5 }); assert.deepEqual([row.full, row.part, row.total, row.typed], [96000, 108750.5, 204750.5, 'row']);
+  const one = COGS.labor({ full: 6, part: 11, all: 205432.75 }); assert.deepEqual([one.sum, one.total, one.typed], [210400, 205432.75, 'all']);
+});
