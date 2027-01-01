@@ -313,7 +313,6 @@ function month(r) {
   $('staffBox').classList.toggle('off', L.typed === 'all');
   const n = L.typed ? `${L.typed === 'all' ? 'ใช้ยอดรวมที่พิมพ์' : 'ใช้ยอดเงินที่พิมพ์'} <button type="button" id="staffBack">${s.full == null && s.part == null ? 'ล้างยอดที่พิมพ์' : 'กลับไปคิดจากจำนวนคน'}</button>` : '';
   if ($('staffNote').dataset.n !== n) { $('staffNote').dataset.n = n; $('staffNote').innerHTML = n; }
-  $('monG').classList.toggle('one', !$('staffD').open);
 }
 // ช่องที่แก้ล่าสุดชนะ: แก้จำนวนคนทิ้งยอดที่พิมพ์ของแถวนั้น แก้แถวไหนทิ้งยอดรวมที่พิมพ์
 function staffSet(k, v) {
@@ -336,8 +335,6 @@ $('staffBox').addEventListener('click', e => {
   if (b.id === 'staffBack') { const s = staff[staffKey(rec())] || {}; for (const k of ['full', 'part']) staffSet(k, s[k] ?? null); $('sFull').focus({ preventScroll: true }); return; }
   staffSet(b.dataset.k, Math.min(999, Math.max(0, (staff[staffKey(rec())]?.[b.dataset.k] || 0) + +b.dataset.d)));
 });
-// เปิดเว็บมาจะพับไว้เสมอ กดหัวข้อถึงจะเห็น
-$('staffD').addEventListener('toggle', () => $('monG').classList.toggle('one', !$('staffD').open));
 
 const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? (shared ? 'ยังตรวจค่ากลางล่าสุดไม่ได้' : 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น') : ''].filter(Boolean).join(' · ');
 const useText = i => { // ส่วนต่างใช้ Variance Quantity ตัวเดียวกับที่คิดเป็นบาท
