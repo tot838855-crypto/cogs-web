@@ -147,4 +147,5 @@ test('COL = จำนวนคน × ค่าแรง ยอดที่พิ
   assert.equal(COGS.labor({ full: 6, part: 11 }).total, 210400); assert.equal(COGS.labor().total, null); assert.equal(COGS.labor({ full: 0 }).total, 0);
   const row = COGS.labor({ full: 6, part: 11, partB: 108750.5 }); assert.deepEqual([row.full, row.part, row.total, row.typed], [96000, 108750.5, 204750.5, 'row']);
   const one = COGS.labor({ full: 6, part: 11, all: 205432.75 }); assert.deepEqual([one.sum, one.total, one.typed], [210400, 205432.75, 'all']);
+  const pay = { full: 16500, part: 10400.5 }; assert.deepEqual([COGS.labor({ full: 6, part: 2 }, pay).full, COGS.labor({ full: 6, part: 2 }, pay).total, COGS.labor({ partB: 5 }, pay).total], [99000, 119801, 5]);
 });

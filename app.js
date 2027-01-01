@@ -287,14 +287,20 @@ function summary(r) {
 }
 
 /* ---------- สรุปเดือนและค่าแรง (COL) ---------- */
-// staff['ร้าน|2026-12'] = {full, part, fullB, partB, all} เก็บแยกร้านแยกเดือนในเบราว์เซอร์นี้
+// staff['ร้าน|2026-12'] = {full, part, fullB, partB, all, fullR, partR} เก็บแยกร้านแยกเดือนในเบราว์เซอร์นี้
 const MONTHS = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
 let staff = {};
 try { staff = JSON.parse(localStorage.getItem('cogs-web:staff') || '{}') || {}; } catch {}
 const staffKey = r => r.center + '|' + r.end.slice(0, 7), cash = v => v % 1 ? b2(v) : b0(v);
 const days2 = r => { const [a, b] = [r.start, r.end].map(d => d.split('-').map(Number)); return `${a[2]} ${MON[a[1] - 1]}${a[0] === b[0] ? '' : ' ' + a[0]} – ${b[2]} ${MON[b[1] - 1]}`; };
+// ค่าแรงต่อคนที่แก้ไว้ใช้ตั้งแต่เดือนนั้นไป เดือนก่อนหน้าไม่เปลี่ยนตาม ไม่เคยแก้ = ค่าตั้งต้น
+function payOf(r, own = true) {
+  const at = staffKey(r), pay = { ...COGS.PAY };
+  for (const id of Object.keys(staff).sort()) if (id.slice(0, -7) === r.center + '|' && (id < at || own && id === at)) for (const k in pay) pay[k] = staff[id][k + 'R'] ?? pay[k];
+  return pay;
+}
 function monthRows(r) {
-  const L = COGS.labor(staff[staffKey(r)]), t = r.tk, rate = v => v == null || !A.sale ? null : v / A.sale * 100;
+  const L = COGS.labor(staff[staffKey(r)], payOf(r)), t = r.tk, rate = v => v == null || !A.sale ? null : v / A.sale * 100;
   const why = t ? '' : !link ? 'ใส่ชื่อสาขาด้านบน เว็บดึงให้เอง' : sheetOf(r)?.busy ? 'กำลังดึง…' : 'ยังไม่มียอดของช่วงนี้', gone = t?.no ? ` ไม่มีวันที่ ${t.no}` : '';
   const cost = (k, name, th) => ({ k, name, th, baht: A.line[k].baht == null ? '' : b2(A.line[k].baht), v: pc(A.line[k].pct), c: mark(A.line[k]) });
   return [{ k: 'sales', name: 'Sales', th: r.auto?.to && r.auto.sale ? `ยอดขายถึง ${short(r.auto.to)}` : 'ยอดขาย', v: A.sale ? b2(A.sale) : 'ยังไม่ใส่' },
@@ -305,21 +311,22 @@ function monthRows(r) {
 const monthName = r => `${MONTHS[+r.end.slice(5, 7) - 1]} ${r.end.slice(0, 4)}`;
 function month(r) {
   const on = !!r.start && r.start.slice(0, 7) === r.end.slice(0, 7); $('mon').hidden = !on; if (!on) return; // ไฟล์คร่อมเดือนไม่รู้ว่าเป็นค่าแรงของเดือนไหน
-  const s = staff[staffKey(r)] || {}, L = COGS.labor(s), R = COGS.payRound(r.end), rows = monthRows(r), put = (id, v, f) => { const e = $(id); if (document.activeElement !== e) e.value = v == null ? '' : f(v); };
+  const s = staff[staffKey(r)] || {}, pay = payOf(r), L = COGS.labor(s, pay), R = COGS.payRound(r.end), rows = monthRows(r), put = (id, v, f) => { const e = $(id); if (document.activeElement !== e) e.value = v == null ? '' : f(v); };
   $('monH').textContent = monthName(r); $('monWhen').textContent = `รอบเดือน ${span(r)} · ${r.center}`;
   $('monT').innerHTML = rows.map(x => `<tr class="${x.k}"><th scope="row">${x.name}<small>${x.k === 'col' ? esc(x.th).replace(/\d.*/, '<span class="nb">$&</span>') : esc(x.th)}</small></th><td class="b">${x.baht ? x.baht + ' บาท' : ''}</td><td class="v ${x.c || ''}">${x.v}</td></tr>`).join('');
   $('staffWhen').textContent = `รอบ ${days2(R)} ${R.end.slice(0, 4)}`;
-  put('sFull', s.full, String); put('sPart', s.part, String); put('sFullB', L.full, cash); put('sPartB', L.part, cash); put('sAll', L.total, cash);
+  put('sFullR', pay.full, cash); put('sPartR', pay.part, cash); put('sFull', s.full, String); put('sPart', s.part, String); put('sFullB', L.full, cash); put('sPartB', L.part, cash); put('sAll', L.total, cash);
   for (const b of $('staffBox').querySelectorAll('[data-d="-1"]')) b.disabled = !s[b.dataset.k];
   $('staffBox').classList.toggle('off', L.typed === 'all');
   const n = L.typed ? `${L.typed === 'all' ? 'ใช้ยอดรวมที่พิมพ์' : 'ใช้ยอดเงินที่พิมพ์'} <button type="button" id="staffBack">${s.full == null && s.part == null ? 'ล้างยอดที่พิมพ์' : 'กลับไปคิดจากจำนวนคน'}</button>` : '';
   if ($('staffNote').dataset.n !== n) { $('staffNote').dataset.n = n; $('staffNote').innerHTML = n; }
 }
-// ช่องที่แก้ล่าสุดชนะ: แก้จำนวนคนทิ้งยอดที่พิมพ์ของแถวนั้น แก้แถวไหนทิ้งยอดรวมที่พิมพ์
+// ช่องที่แก้ล่าสุดชนะ: แก้จำนวนคนหรือค่าแรงต่อคนทิ้งยอดที่พิมพ์ของแถวนั้น แก้แถวไหนทิ้งยอดรวมที่พิมพ์ (ยังไม่ใส่จำนวนคน แก้ค่าแรงต่อคนแล้วยอดที่พิมพ์ยังอยู่)
 function staffSet(k, v) {
-  const r = rec(), id = staffKey(r), s = { ...staff[id] }, who = k.replace('B', '');
-  if (k === 'all') s.all = v === COGS.labor({ ...s, all: null }).sum ? null : v;
-  else { s.all = null; s[who + 'B'] = null; if (k === who) s[k] = v; else if (v !== COGS.labor(s)[who]) s[k] = v; }
+  const r = rec(), id = staffKey(r), s = { ...staff[id] }, who = k.replace(/[BR]$/, ''), pay = payOf(r);
+  if (k === 'all') s.all = v === COGS.labor({ ...s, all: null }, pay).sum ? null : v;
+  else if (k === who + 'R') { s[k] = v === payOf(r, false)[who] ? null : v; if (s[who] != null) s.all = s[who + 'B'] = null; }
+  else { s.all = null; s[who + 'B'] = null; if (k === who) s[k] = v; else if (v !== COGS.labor(s, pay)[who]) s[k] = v; }
   for (const x in s) if (s[x] == null) delete s[x];
   if (Object.keys(s).length) staff[id] = s; else delete staff[id];
   try { localStorage.setItem('cogs-web:staff', JSON.stringify(staff)); } catch {}
@@ -327,7 +334,7 @@ function staffSet(k, v) {
 }
 $('staffBox').addEventListener('input', e => {
   const k = e.target.dataset.k, raw = e.target.value.trim(), v = COGS.num(raw); if (!k) return;
-  staffSet(k, !/\d/.test(raw) || v < 0 ? null : /^(full|part)$/.test(k) ? Math.min(999, Math.round(v)) : Math.round(v * 100) / 100);
+  staffSet(k, !/\d/.test(raw) || v < 0 ? null : /^(full|part)$/.test(k) ? Math.min(999, Math.round(v)) : /R$/.test(k) ? Math.min(999999, Math.round(v * 100) / 100) || null : Math.round(v * 100) / 100);
 });
 $('staffBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
 $('staffBox').addEventListener('focusout', () => setTimeout(() => A && month(rec())));
