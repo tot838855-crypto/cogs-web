@@ -191,3 +191,11 @@ test('ของที่ยังไม่เข้าเอามาใช้�
   assert.ok(r.short); assert.equal(r.until, '2026-12-21'); assert.equal(r.need, 0, 'วันที่ 24–28 ใช้ 40 จาก 100');
   const all = [...Array(12)].map((_, i) => s(O.add('2026-12-21', i), 10)), c = card(run(items, { st: { sent: all } }), 'wing'); assert.equal(c.slot.arrive, '2027-01-02'); assert.equal(c.sent.length, 12);
 });
+
+test('Lead Time ตามตารางรอบส่ง ของที่ไม่อยู่ในตารางไม่เดาให้ และใช้รอบที่ร้านแก้เอง', () => {
+  const L = (g, n, own) => O.lead({ group: g, item: n }, own);
+  for (const [g, n, d] of [['Cleaning Supplies', 'ผ้าม็อบ', [4, 4]], ['Packaging', 'กล่อง', [4, 4]], ['Sauce', 'Hot Sauce', [3, 4]], ['Protein', WING, [7, 7]], ['Protein', BONE, [3, 3]], ['Produce', 'Farm Frites Crispcoat Fr 10mm.', [7, 7]], ['Produce', 'โคลสลอว์(Coleslaw) 620 กรัม/แพ็ค', [7, 7]],
+    ['Seasoning', 'พาร์มีซาน ตรา แดรี่โกลด์', [7, 7]], ['Drinks', 'นมสดพลาสเจอร์ไรส์รสจืด', [1, 1]], ['Drinks', 'Syrup Coke(1*20 Lt.)', [0, 0]], ['Other Foods', 'พวงกุญแจ', null], ['Seasoning', 'Danish Blue Cheese (1x12x100g.)', null]]) assert.deepEqual(L(g, n), d, n);
+  assert.deepEqual(L('Drinks', 'นมสด', { milk: { days: { 1: 2, 4: 5 }, cut: '', v: 2 } }), [2, 5]); assert.deepEqual(L('Other Foods', 'พวงกุญแจ', { rest: { days: { 2: 6 }, cut: '', v: 2 } }), [6, 6]);
+  assert.deepEqual(L('Drinks', 'Syrup Coke(1*20 Lt.)', { drink: { days: { 1: 1, 4: 1 }, cut: '' } }), [0, 0]); assert.equal(L('Drinks', 'นมสด', { milk: { days: {}, cut: '', v: 2 } }), null);
+});

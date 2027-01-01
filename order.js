@@ -43,6 +43,12 @@ const ORDER = (() => {
     return 'rest';
   }
 
+  // Lead Time = สั่งก่อนวันของเข้ากี่วัน [น้อยสุด, มากสุด] ตามรอบของร้าน (own = รอบที่ร้านแก้เอง) ของที่ไม่อยู่ในตารางรอบส่งคืน null ไม่เดาให้
+  function lead(i, own) {
+    const r = ROUNDS.find(r => r.id === roundOf(i.group, i.item)), o = own?.[r.id], mine = o && !stale(r.id, o); if (!mine && (r.ask || UNUSED.test(i.item))) return null;
+    const d = Object.values((mine ? o : r).days); return d.length ? [Math.min(...d), Math.max(...d)] : null;
+  }
+
   // วันหยุดนักขัตฤกษ์: วันที่ตายตัวใช้ทุกปี วันพระและวันชดเชยต้องเติมปีต่อปี
   const FIXED = ['01-01', '04-06', '04-13', '04-14', '04-15', '05-01', '05-04', '06-03', '07-28', '08-12', '10-13', '10-23', '12-05', '12-10', '12-31'];
   const MOVING = ['2027-02-21', '2027-02-22', '2027-05-20', '2027-07-18', '2027-07-19', '2027-10-25', '2027-12-06'];
@@ -191,6 +197,6 @@ const ORDER = (() => {
     }
     return list;
   }
-  return { read, put, labelOf, CATS, ROUNDS, stale, roundOf, holiday, now, slots, packOf, build, add, dow };
+  return { read, put, labelOf, CATS, ROUNDS, stale, roundOf, lead, holiday, now, slots, packOf, build, add, dow };
 })();
 if (typeof module !== 'undefined') module.exports = ORDER;

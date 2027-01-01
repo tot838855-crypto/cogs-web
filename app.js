@@ -226,8 +226,9 @@ function render(same) {
   $('period').innerHTML = all.map(x => `<option value="${esc(x.id)}"${x.id === cur ? ' selected' : ''}>${esc(span(x) + (many ? ' · ' + x.center : ''))}</option>`).join('');
   if (order) { $('loading').textContent = ''; return orderPage(); }
   if (plan) { $('loading').textContent = ''; if (p && drawn.plan !== ver) { planPage(r, p); drawn.plan = ver; } return; }
-  if (drawn.main === ver) return;
-  drawn.main = ver;
+  const rounds = JSON.stringify(orders[r.center]?.rounds ?? {}); // แก้รอบส่งในแท็บสั่งของแล้ว Lead Time เปลี่ยนตาม
+  if (drawn.main === ver) { if (drawn.rounds !== rounds) { drawn.rounds = rounds; list(); } return; }
+  drawn.main = ver; drawn.rounds = rounds;
   if ($('adj').open) { adjWas = COGS.analyze(r, { ...cfg, ...before() }); adjSum(); }
   hero(r); summary(r); month(r); tops(); checks(); groups(); filters(); list(); compare(all.filter(x => x.center === r.center));
 }
@@ -399,11 +400,14 @@ function filters() {
   $('fg').value = v; if ($('fg').selectedIndex < 0) $('fg').value = '';
 }
 const COLS = [
-  ['item', 'Item', 'nm l'], ['day', 'เฉลี่ยใช้/วัน', 'd'], ['left', 'พอใช้อีก', 'd dl'], ['group', 'กลุ่ม', 'l g'], ['unit', 'หน่วย', 'l g'], ['price', 'ราคา'], ['open', 'Opening'], ['recv', 'Receipt'], ['trans', 'Transfer'], ['prod', 'Production'],
+  ['item', 'Item', 'nm l'], ['day', 'เฉลี่ยใช้/วัน', 'd'], ['left', 'พอใช้อีก', 'd dl'], ['lead', 'Lead Time', 'd dl'], ['group', 'กลุ่ม', 'l g'], ['unit', 'หน่วย', 'l g'], ['price', 'ราคา'], ['open', 'Opening'], ['recv', 'Receipt'], ['trans', 'Transfer'], ['prod', 'Production'],
   ['actual', 'Actual'], ['theo', 'Theoretical'], ['usage', 'Usage'], ['close', 'Closing'], ['vari', 'Variance'], ['varB', 'Var. (บาท)', 'c c1'], ['theoB', 'Theo. (บาท)', 'c'], ['useB', 'Use (บาท)', 'c'],
 ];
 const VIEW = { all: () => true, used: i => i.actual || i.theo, over: i => i.varB > 0, under: i => i.varB < 0, norecipe: i => i.noRecipe, fresh: i => i.fresh };
+// Lead Time ใช้รอบส่งชุดเดียวกับแท็บสั่งของ เรียงลำดับด้วยค่ากลางของช่วง
+const leadOf = (r, i) => ORDER.lead(i, orders[r.center]?.rounds);
 function list() {
+  const r = rec(); for (const i of A.items) { const l = i.leads = leadOf(r, i); i.lead = l && (l[0] + l[1]) / 2; }
   const q = $('q').value.trim().toLowerCase(), g = $('fg').value, f = VIEW[$('fv').value];
   const a = A.items.filter(i => (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && f(i));
   if (sort.k) a.sort((x, y) => (x[sort.k] == null) - (y[sort.k] == null) || (typeof x[sort.k] === 'string' ? x[sort.k].localeCompare(y[sort.k], 'th') : x[sort.k] - y[sort.k]) * sort.dir);
@@ -413,6 +417,7 @@ function list() {
     if (k === 'item') return `<td class="nm l">${esc(i.item)}${i.fresh ? '<span class="tag">ใหม่</span>' : ''}</td>`;
     if (k === 'day') return `<td class="d${i.day ? '' : ' none'}">${i.day == null ? '–' : q3(i.day)}${i.day ? ` <small>${esc(i.unit.split('(')[0])}</small>` : ''}</td>`;
     if (k === 'left') return `<td class="d dl${i.left == null ? ' none' : i.left ? '' : ' o'}">${i.left == null ? '–' : i.left ? `${sign(nf(1).format(i.left))} <small>วัน</small>` : 'หมด'}</td>`;
+    if (k === 'lead') return `<td class="d dl${i.leads ? '' : ' none'}">${!i.leads ? '–' : i.leads[1] ? `${[...new Set(i.leads)].join('–')} <small>วัน</small>` : 'วันเดียวกัน'}</td>`;
     if (typeof i[k] === 'string') return `<td class="${c}">${esc(i[k])}</td>`;
     const money = k.length > 3 && k.endsWith('B') || k === 'useB', hot = k === 'varB' && Math.abs(i.varB) >= 1 ? i.varB > 0 ? ' o' : ' u' : '';
     return `<td class="${(c || '') + hot + (i[k] ? '' : ' none')}">${money ? b2(i[k]) : q3(i[k])}</td>`;
@@ -1215,7 +1220,7 @@ const loadExcel = () => excel ??= new Promise((ok, no) => { const s = document.c
 async function save(b, rs, name) {
   flash(b, 'กำลังสร้างไฟล์…');
   try {
-    const data = await COGS_XLSX.build(await loadExcel(), rs.map(r => ({ rec: r, a: analyze(r) })));
+    const data = await COGS_XLSX.build(await loadExcel(), rs.map(r => ({ rec: r, a: analyze(r), lead: i => leadOf(r, i) })));
     await downloads.save({ filename: name, data: new Blob([data]) }); flash(b, 'ดาวน์โหลดแล้ว');
   } catch (e) { flash(b, e?.code === 'declined' ? 'ยกเลิกแล้ว' : 'ดาวน์โหลดไม่สำเร็จ'); }
 }
