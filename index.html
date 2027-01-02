@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b3b2e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M16 7a9 9 0 0 1 7.8 13.5' fill='none' stroke='%23ffc83d' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=525e0130">
+<link rel="stylesheet" href="style.css?v=a71ba883">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -122,7 +122,7 @@
       <div id="monG">
         <div class="mT"><table id="monT"></table></div>
         <div id="staffD">
-          <h3>จำนวนพนักงาน</h3><small id="staffWhen"></small>
+          <div class="rosH"><div><h3>จำนวนพนักงาน</h3><small id="staffWhen"></small></div><button type="button" class="btn quiet" id="rosOpen"></button></div>
           <div id="staffBox">
             <div class="mE" id="eFull">
               <div class="mTop"><strong>Full-time</strong><div class="mRate"><label for="sFullR">คนละ</label><input id="sFullR" data-k="fullR" inputmode="decimal" autocomplete="off" aria-label="คนละกี่บาท Full-time"><span>บาท</span></div></div>
@@ -130,9 +130,10 @@
               <input class="mAmt" id="sFullB" data-k="fullB" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="ยอดเงิน Full-time (บาท)">
             </div>
             <div class="mE" id="ePart">
-              <div class="mTop"><strong>Part-time</strong><div class="mRate"><label for="sPartR">คนละ</label><input id="sPartR" data-k="partR" inputmode="decimal" autocomplete="off" aria-label="คนละกี่บาท Part-time"><span>บาท</span></div></div>
-              <div class="mStep" role="group" aria-label="จำนวน Part-time"><button type="button" data-k="part" data-d="-1" aria-label="ลด Part-time"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10"/></svg></button><input id="sPart" data-k="part" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="จำนวน Part-time (คน)"><button type="button" data-k="part" data-d="1" aria-label="เพิ่ม Part-time"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M10 5v10"/></svg></button></div>
+              <div class="mTop"><strong>Part-time</strong><div class="mRate" id="rateP"><label for="sPartR">คนละ</label><input id="sPartR" data-k="partR" inputmode="decimal" autocomplete="off" aria-label="คนละกี่บาท Part-time"><span>บาท</span></div><div class="mRate two" id="rateH" hidden><label for="sHourR">ชม.ละ</label><input id="sHourR" data-k="hourR" inputmode="decimal" autocomplete="off" aria-label="ค่าแรงชั่วโมงละกี่บาท"><label for="sMealR">ค่าข้าว</label><input id="sMealR" data-k="mealR" inputmode="decimal" autocomplete="off" aria-label="ค่าข้าววันละกี่บาท เมื่อทำครบ 8 ชั่วโมง"></div></div>
+              <p class="mHr" id="sHours" hidden></p><div class="mStep" id="stepP" role="group" aria-label="จำนวน Part-time"><button type="button" data-k="part" data-d="-1" aria-label="ลด Part-time"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10"/></svg></button><input id="sPart" data-k="part" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="จำนวน Part-time (คน)"><button type="button" data-k="part" data-d="1" aria-label="เพิ่ม Part-time"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10M10 5v10"/></svg></button></div>
               <input class="mAmt" id="sPartB" data-k="partB" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="ยอดเงิน Part-time (บาท)">
+              <table id="rosT" hidden></table>
             </div>
             <div class="mTot"><label for="sAll">รวม COL</label><input class="mAmt" id="sAll" data-k="all" inputmode="decimal" autocomplete="off" placeholder="0"></div>
             <p id="staffNote" role="status"></p>
@@ -316,7 +317,7 @@
 
 <dialog id="pin" aria-labelledby="pinH">
   <form id="pinF" novalidate>
-    <h2 id="pinH">ใส่รหัสเพื่อปรับแต่ง</h2>
+    <h2 id="pinH"></h2>
     <p>ถ้าไม่มีรหัส ขอได้จากผู้ดูแลเว็บ</p>
     <label for="pin1">รหัส</label>
     <div class="codeBox"><input id="pin1" class="code" maxlength="64" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="pinE"><button type="button" class="btn quiet" id="pinEye" aria-label="แสดง รหัส">แสดง</button></div>
@@ -325,20 +326,34 @@
   </form>
 </dialog>
 
+<dialog id="ros" aria-labelledby="rosH">
+  <form id="rosF" novalidate>
+    <h2 id="rosH">ตารางกะ</h2>
+    <p id="rosC"></p>
+    <label for="rosL">ลิงก์ตารางกะ</label>
+    <input id="rosL" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="rosE">
+    <label for="rosN">ผู้จัดการที่ไม่อยู่ในตาราง (คน)</label>
+    <input id="rosN" inputmode="numeric" autocomplete="off">
+    <p id="rosE" role="alert"></p>
+    <div class="row"><button type="submit" class="btn main" id="rosOk">บันทึก</button><button type="button" class="btn quiet" id="rosOff">เลิกใช้</button><button type="button" class="btn quiet" id="rosNo">ยกเลิก</button></div>
+  </form>
+</dialog>
+
 <div id="over" hidden>วางไฟล์เพื่อวิเคราะห์</div>
 
 <script src="vendor/xlsx.full.min.js" defer></script>
-<script src="engine.js?v=5e0d3eb9" defer></script>
-<script src="sheet.js?v=c080722f" defer></script>
+<script src="engine.js?v=215947ef" defer></script>
+<script src="sheet.js?v=f0dbd868" defer></script>
+<script src="roster.js?v=2eb53e3c" defer></script>
 <script src="branch.js?v=89a24afe" defer></script>
 <script src="share.js?v=b4c6244d" defer></script>
 <script src="files.js?v=299069d5" defer></script>
 <script src="order.js?v=404ed96c" defer></script>
 <script src="export.js?v=1b109a91" defer></script>
-<script src="picture.js?v=79887a4c" defer></script>
+<script src="picture.js?v=86992c97" defer></script>
 <script src="forms.js?v=1f863dfa" defer></script>
 <script src="forms-page.js?v=b03ea002" defer></script>
-<script src="app.js?v=27c85c06" defer></script>
+<script src="app.js?v=39980cab" defer></script>
 <script src="glass.js?v=9d8bc957" defer></script>
 </body>
 </html>

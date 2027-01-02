@@ -52,7 +52,8 @@ const SUMPIC = (() => {
     g.restore(); frame(g, x, top, w, h, 26); g.lineWidth = 3; g.strokeStyle = '#d9b77c'; g.stroke();
     const P = 32, V = font(600, 46, HEAD), e = x + w - P; g.font = V; const mid = e - Math.max(...d.rows.filter(r => r.baht).map(r => g.measureText(r.v).width), 0) - 44;
     d.rows.forEach((r, i) => {
-      const y = top + ROW * i; text(r.name, x + P, y + 56, font(600, 37, HEAD), r.main ? '#ffd792' : '#fff'); text(r.th, x + P, y + 94, font(500, 26, BODY), r.main ? '#f2e3bd' : '#c3d3cb');
+      const y = top + ROW * i; text(r.name, x + P, y + 56, font(600, 37, HEAD), r.main ? '#ffd792' : '#fff'); g.font = font(500, 32, BODY); const free = (r.baht ? mid - g.measureText(r.baht).width : mid) - 28 - x - P;
+      text(r.th, x + P, y + 94, fit(g, r.th, 500, 26, free, BODY), r.main ? '#f2e3bd' : '#c3d3cb');
       text(r.v, e, y + 77, V, r.main ? '#ffd792' : { over: '#ff9f88', ok: '#86e0ae' }[r.state] || '#fff', true); if (r.baht) text(r.baht, mid, y + 74, font(500, 32, BODY), r.main ? '#f2e3bd' : '#d5e2db', true);
     });
     return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png'));

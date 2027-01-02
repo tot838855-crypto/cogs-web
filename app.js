@@ -300,49 +300,83 @@ function payOf(r, own = true) {
   for (const id of Object.keys(staff).sort()) if (id.slice(0, -7) === r.center + '|' && (id < at || own && id === at)) for (const k in pay) pay[k] = staff[id][k + 'R'] ?? pay[k];
   return pay;
 }
+const mKey = r => r.end.slice(0, 7);
+
+/* ตารางกะ: ros['ร้าน'] = {id, lead: ผู้จัดการที่ไม่อยู่ในตาราง, tabs: ชื่อแท็บที่เคยเจอ, m: {'2026-12': ผลที่ดึงไว้}, fix: {'2026-12': ยอดที่แก้เองทับตาราง}}
+   อยู่ในเบราว์เซอร์นี้เท่านั้น เชื่อมและเปลี่ยนได้เมื่อใส่รหัส ร้านที่ไม่ได้เชื่อมใส่จำนวนคนเองเหมือนเดิม */
+let ros = {}; const rosAt = new Map(); // ร้าน|เดือน → {busy, e} ของรอบนี้ ดึงครั้งเดียวต่อการเปิดเว็บ
+try { ros = JSON.parse(localStorage.getItem('cogs-web:roster') || '{}') || {}; } catch {}
+const rosSave = () => { try { localStorage.setItem('cogs-web:roster', JSON.stringify(ros)); } catch {} };
+function rosOf(r) { const c = ros[r.center], m = c?.m?.[mKey(r)], sum = i => Math.round(m.part.reduce((t, p) => t + p[i], 0) * 100) / 100; return m ? { ...m, full: m.full + c.lead, hours: sum(1), meals: sum(2) } : null; }
+async function rosRead(r, c) {
+  const R = COGS.payRound(r.end), x = await ROSTER.reader(c.id, SALES.web, c.tabs)(R.start, R.end); if (!x) return false;
+  const { tabs, ...m } = x; c.tabs = { ...c.tabs, ...tabs }; c.m = { ...c.m, [mKey(r)]: m }; return true;
+}
+async function rosPull(r) {
+  const c = ros[r.center], k = staffKey(r); if (!c || rosAt.has(k)) return; const s = { busy: true }; rosAt.set(k, s);
+  try { if (!await rosRead(r, c)) s.e = 'none'; else if (ros[r.center] === c) rosSave(); } catch (e) { s.e = e.code || 'closed'; }
+  s.busy = false; if (rosAt.get(k) === s && A && staffKey(rec()) === k) month(rec());
+}
+const edits = r => (rosOf(r) ? ros[r.center].fix?.[mKey(r)] : staff[staffKey(r)]) || {}; // ยอดที่พิมพ์เองของโหมดที่ใช้อยู่
+const laborOf = r => COGS.labor(edits(r), payOf(r), rosOf(r));
+function rosSay(r, R) {
+  const s = rosAt.get(staffKey(r)); if (!ros[r.center]) return ''; if (!R && s?.busy) return 'กำลังดึงตารางกะ…';
+  const why = { none: 'ไม่พบตารางกะของรอบนี้', offline: 'ไม่มีอินเทอร์เน็ต ดึงตารางกะไม่ได้' }[s?.e] || (s?.e ? 'เปิดตารางกะไม่ได้ ตรวจว่าลิงก์ยังเปิดให้ดูได้' : '');
+  return [why && why + (R ? ' ใช้ที่ดึงไว้ล่าสุด' : ' ใส่จำนวนคนเองได้'), R?.gap.length ? `ไม่พบตารางกะ ${R.gap.map(g => span({ start: g[0], end: g[1] })).join(', ')}` : '', R?.to ? `ตารางกะมีถึง ${short(R.to)}` : '',
+    R?.bad.length ? `เวลาไม่ครบ ยังไม่นับ: ${R.bad.map(b => `${b[0]} ${short(b[1])}`).join(', ')}` : ''].filter(Boolean).map(esc).join('<br>');
+}
+
 function monthRows(r) {
-  const L = COGS.labor(staff[staffKey(r)], payOf(r)), t = r.tk, rate = v => v == null || !A.sale ? null : v / A.sale * 100;
+  const L = laborOf(r), to = rosOf(r)?.to, t = r.tk, rate = v => v == null || !A.sale ? null : v / A.sale * 100;
   const why = t ? '' : !link ? 'ใส่ชื่อสาขาด้านบน เว็บดึงให้เอง' : sheetOf(r)?.busy ? 'กำลังดึง…' : 'ยังไม่มียอดของช่วงนี้', gone = t?.no ? ` ไม่มีวันที่ ${t.no}` : '';
   const cost = (k, name, th) => ({ k, name, th, baht: A.line[k].baht == null ? '' : b2(A.line[k].baht), v: pc(A.line[k].pct), c: mark(A.line[k]) });
   return [{ k: 'sales', name: 'Sales', th: r.auto?.to && r.auto.sale ? `ยอดขายถึง ${short(r.auto.to)}` : 'ยอดขาย', v: A.sale ? b2(A.sale) : 'ยังไม่ใส่' },
     { k: 'tc', name: 'TC', th: why || 'จำนวนบิล' + gone, v: t ? b0(t.tc) : '–' }, { k: 'ta', name: 'TA', th: why || 'ยอดต่อบิล', v: t?.ta ? b2(t.ta) : '–' },
     cost('waste', 'Waste', 'ของเสีย'), cost('total', 'COG', 'ต้นทุน Food + Paper'),
-    { k: 'col', name: 'COL', th: L.total == null ? 'ใส่จำนวนพนักงานหรือยอดเงิน' : `ค่าแรงรอบ ${days2(COGS.payRound(r.end))}`, baht: L.total == null ? '' : cash(L.total), v: pc(rate(L.total)) }];
+    { k: 'col', name: 'COL', th: L.total == null ? 'ใส่จำนวนพนักงานหรือยอดเงิน' : `ค่าแรงรอบ ${days2(COGS.payRound(r.end)).replace(/ \d{4}/, '')}${to ? ` (PT ถึง ${short(to)})` : ''}`, baht: L.total == null ? '' : cash(L.total), v: pc(rate(L.total)) }];
 }
 const monthName = r => `${MONTHS[+r.end.slice(5, 7) - 1]} ${r.end.slice(0, 4)}`;
 function month(r) {
   const on = !!r.start && r.start.slice(0, 7) === r.end.slice(0, 7); $('mon').hidden = !on; if (!on) return; // ไฟล์คร่อมเดือนไม่รู้ว่าเป็นค่าแรงของเดือนไหน
-  const s = staff[staffKey(r)] || {}, pay = payOf(r), L = COGS.labor(s, pay), R = COGS.payRound(r.end), rows = monthRows(r), put = (id, v, f) => { const e = $(id); if (document.activeElement !== e) e.value = v == null ? '' : f(v); };
+  rosPull(r);
+  const s = edits(r), T = rosOf(r), pay = payOf(r), L = COGS.labor(s, pay, T), R = COGS.payRound(r.end), n = { full: s.full ?? T?.full, part: s.part }, rows = monthRows(r), put = (id, v, f) => { const e = $(id); if (document.activeElement !== e) e.value = v == null ? '' : f(v); };
   $('monH').textContent = monthName(r); $('monWhen').textContent = `รอบเดือน ${span(r)} · ${r.center}`;
-  $('monT').innerHTML = rows.map(x => `<tr class="${x.k}"><th scope="row">${x.name}<small>${x.k === 'col' ? esc(x.th).replace(/\d.*/, '<span class="nb">$&</span>') : esc(x.th)}</small></th><td class="b">${x.baht ? x.baht + ' บาท' : ''}</td><td class="v ${x.c || ''}">${x.v}</td></tr>`).join('');
+  $('monT').innerHTML = rows.map(x => `<tr class="${x.k}"><th scope="row">${x.name}<small>${x.k === 'col' ? esc(x.th).replace(/\d.*?(?= \(|$)/, '<span class="nb">$&</span>') : esc(x.th)}</small></th><td class="b">${x.baht ? x.baht + ' บาท' : ''}</td><td class="v ${x.c || ''}">${x.v}</td></tr>`).join('');
   $('staffWhen').textContent = `รอบ ${days2(R)} ${R.end.slice(0, 4)}`;
-  put('sFullR', pay.full, cash); put('sPartR', pay.part, cash); put('sFull', s.full, String); put('sPart', s.part, String); put('sFullB', L.full, cash); put('sPartB', L.part, cash); put('sAll', L.total, cash);
-  for (const b of $('staffBox').querySelectorAll('[data-d="-1"]')) b.disabled = !s[b.dataset.k];
+  put('sFullR', pay.full, cash); put('sPartR', pay.part, cash); put('sHourR', pay.hour, cash); put('sMealR', pay.meal, cash); put('sFull', n.full, String); put('sPart', n.part, String); put('sFullB', L.full, cash); put('sPartB', L.part, cash); put('sAll', L.total, cash);
+  for (const b of $('staffBox').querySelectorAll('[data-d="-1"]')) b.disabled = !n[b.dataset.k];
+  for (const [id, on] of [['rateP', !T], ['stepP', !T], ['rateH', T], ['sHours', T], ['rosT', T?.part.length]]) $(id).hidden = !on;
+  if (T) {
+    $('sHours').textContent = `${qty(T.hours)} ชม. · ${T.part.length} คน`;
+    $('rosT').innerHTML = `<thead><tr><th scope="col">ชื่อ</th><th scope="col">ชม.</th><th scope="col">ครบ 8 ชม.</th><th scope="col">บาท</th></tr></thead><tbody>${T.part.map(([who, h, d]) => `<tr><th scope="row">${esc(who)}</th><td>${qty(h)}</td><td>${d} วัน</td><td>${cash(Math.round((h * pay.hour + d * pay.meal) * 100) / 100)}</td></tr>`).join('')}</tbody>`;
+  }
+  $('rosOpen').innerHTML = KEYHOLE + 'ตารางกะ'; $('rosOpen').setAttribute('aria-label', `ตารางกะ${ros[r.center] ? ' เชื่อมแล้ว' : ''} ต้องใส่รหัส`);
   $('staffBox').classList.toggle('off', L.typed === 'all');
-  const n = L.typed ? `${L.typed === 'all' ? 'ใช้ยอดรวมที่พิมพ์' : 'ใช้ยอดเงินที่พิมพ์'} <button type="button" id="staffBack">${s.full == null && s.part == null ? 'ล้างยอดที่พิมพ์' : 'กลับไปคิดจากจำนวนคน'}</button>` : '';
-  if ($('staffNote').dataset.n !== n) { $('staffNote').dataset.n = n; $('staffNote').innerHTML = n; }
+  const back = T ? 'กลับไปใช้ตารางกะ' : s.full == null && s.part == null ? 'ล้างยอดที่พิมพ์' : 'กลับไปคิดจากจำนวนคน';
+  const say = [L.typed ? `${{ all: 'ใช้ยอดรวมที่พิมพ์', row: 'ใช้ยอดเงินที่พิมพ์', count: 'ใช้จำนวนคนที่แก้เอง' }[L.typed]} <button type="button" id="staffBack">${back}</button>` : '', rosSay(r, T)].filter(Boolean).join('<br>');
+  if ($('staffNote').dataset.n !== say) { $('staffNote').dataset.n = say; $('staffNote').innerHTML = say; }
 }
 // ช่องที่แก้ล่าสุดชนะ: แก้จำนวนคนหรือค่าแรงต่อคนทิ้งยอดที่พิมพ์ของแถวนั้น แก้แถวไหนทิ้งยอดรวมที่พิมพ์ (ยังไม่ใส่จำนวนคน แก้ค่าแรงต่อคนแล้วยอดที่พิมพ์ยังอยู่)
 function staffSet(k, v) {
-  const r = rec(), id = staffKey(r), s = { ...staff[id] }, who = k.replace(/[BR]$/, ''), pay = payOf(r);
-  if (k === 'all') s.all = v === COGS.labor({ ...s, all: null }, pay).sum ? null : v;
-  else if (k === who + 'R') { s[k] = v === payOf(r, false)[who] ? null : v; if (s[who] != null) s.all = s[who + 'B'] = null; }
-  else { s.all = null; s[who + 'B'] = null; if (k === who) s[k] = v; else if (v !== COGS.labor(s, pay)[who]) s[k] = v; }
-  for (const x in s) if (s[x] == null) delete s[x];
-  if (Object.keys(s).length) staff[id] = s; else delete staff[id];
+  const r = rec(), id = staffKey(r), T = rosOf(r), rate = /R$/.test(k), who = /^(hour|meal)R$/.test(k) ? 'part' : k.replace(/[BR]$/, ''), pay = payOf(r), base = { ...staff[id] }, s = T ? { ...edits(r) } : base;
+  if (k === 'all') s.all = v === COGS.labor({ ...s, all: null }, pay, T).sum ? null : v;
+  else if (rate) { base[k] = v === payOf(r, false)[k.slice(0, -1)] ? null : v; if (T || s[who] != null) s.all = s[who + 'B'] = null; }
+  else { s.all = null; s[who + 'B'] = null; if (k === who) s[k] = v === T?.[who] ? null : v; else if (v !== COGS.labor(s, pay, T)[who]) s[k] = v; }
+  const keep = (at, key, x) => { for (const f in x) if (x[f] == null) delete x[f]; if (Object.keys(x).length) at[key] = x; else delete at[key]; };
+  keep(staff, id, base); if (T) { keep(ros[r.center].fix ||= {}, mKey(r), s); rosSave(); }
   try { localStorage.setItem('cogs-web:staff', JSON.stringify(staff)); } catch {}
   month(r);
 }
 $('staffBox').addEventListener('input', e => {
   const k = e.target.dataset.k, raw = e.target.value.trim(), v = COGS.num(raw); if (!k) return;
-  staffSet(k, !/\d/.test(raw) || v < 0 ? null : /^(full|part)$/.test(k) ? Math.min(999, Math.round(v)) : /R$/.test(k) ? Math.min(999999, Math.round(v * 100) / 100) || null : Math.round(v * 100) / 100);
+  staffSet(k, !/\d/.test(raw) || v < 0 ? null : /^(full|part)$/.test(k) ? Math.min(999, Math.round(v)) : k === 'mealR' ? Math.min(999999, Math.round(v * 100) / 100) : /R$/.test(k) ? Math.min(999999, Math.round(v * 100) / 100) || null : Math.round(v * 100) / 100);
 });
 $('staffBox').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('input')) { e.preventDefault(); e.target.blur(); } });
 $('staffBox').addEventListener('focusout', () => setTimeout(() => A && month(rec())));
 $('staffBox').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.id === 'staffBack') { const s = staff[staffKey(rec())] || {}; for (const k of ['full', 'part']) staffSet(k, s[k] ?? null); $('sFull').focus({ preventScroll: true }); return; }
-  staffSet(b.dataset.k, Math.min(999, Math.max(0, (staff[staffKey(rec())]?.[b.dataset.k] || 0) + +b.dataset.d)));
+  if (b.id === 'staffBack') { const r = rec(), s = edits(r); if (rosOf(r)) { delete ros[r.center].fix[mKey(r)]; rosSave(); month(r); } else for (const k of ['full', 'part']) staffSet(k, s[k] ?? null); $('sFull').focus({ preventScroll: true }); return; }
+  staffSet(b.dataset.k, Math.min(999, Math.max(0, (edits(rec())[b.dataset.k] ?? rosOf(rec())?.[b.dataset.k] ?? 0) + +b.dataset.d)));
 });
 
 const owned = a => a.items.filter(i => i.set).length, ownText = a => [owned(a) ? `ปรับแต่ง ${owned(a)} รายการ` : '', isDraft() ? 'ฉบับร่าง ยังไม่ตรงกับสาขาอื่น' : sharedBad ? (shared ? 'ยังตรวจค่ากลางล่าสุดไม่ได้' : 'โหลดค่ากลางไม่ได้ อาจไม่ตรงกับสาขาอื่น') : ''].filter(Boolean).join(' · ');
@@ -1084,8 +1118,8 @@ async function codeOk(p) {
 }
 const pinErr = (t, wipe) => { $('pinE').textContent = t; if (wipe) { $('pin1').value = ''; $('pin1').focus(); } };
 const pinSee = on => { $('pin1').classList.toggle('see', on); $('pinEye').textContent = on ? 'ซ่อน' : 'แสดง'; $('pinEye').setAttribute('aria-label', `${on ? 'ซ่อน' : 'แสดง'} รหัส`); };
-function pinAsk(then) { // then = สิ่งที่ทำต่อเมื่อรหัสถูก
-  pinThen = then; $('pin1').value = ''; pinErr(''); pinSee(false); $('pinOk').disabled = false; $('pinOk').textContent = 'ปลดล็อก'; $('pin').showModal(); $('pin1').focus();
+function pinAsk(then, what = 'ปรับแต่ง') { // then = สิ่งที่ทำต่อเมื่อรหัสถูก
+  pinThen = then; $('pinH').textContent = 'ใส่รหัสเพื่อ' + what; $('pin1').value = ''; pinErr(''); pinSee(false); $('pinOk').disabled = false; $('pinOk').textContent = 'ปลดล็อก'; $('pin').showModal(); $('pin1').focus();
 }
 $('pin1').addEventListener('input', () => pinErr(''));
 $('pinEye').addEventListener('click', () => { pinSee(!$('pin1').classList.contains('see')); $('pin1').focus(); });
@@ -1111,6 +1145,28 @@ $('gLock').addEventListener('click', async e => {
   sending = true; b.textContent = 'กำลังส่งให้ทุกสาขา…'; $('groups').inert = true;
   try { await publish(); notice('ใช้กับทุกสาขาแล้ว'); sending = false; relock(); } catch (x) { notice(WHY[x.code] || WHY.offline, true); stay(); } finally { sending = false; $('groups').inert = false; render(); }
 });
+
+/* ---------- เชื่อมตารางกะ (ใส่รหัสทุกครั้ง) ---------- */
+const rosErr = t => { $('rosE').textContent = t; if (t) $('rosL').focus(); };
+function rosShow() {
+  const r = rec(), c = ros[r.center]; $('rosC').textContent = r.center; $('rosL').value = ''; $('rosL').placeholder = c ? 'เชื่อมแล้ว วางลิงก์ใหม่ถ้าจะเปลี่ยน' : 'วางลิงก์'; $('rosN').value = c ? c.lead : 3;
+  $('rosE').textContent = ''; $('rosOff').hidden = !c; $('rosOk').disabled = false; $('rosOk').textContent = 'บันทึก'; $('ros').showModal(); $(c ? 'rosN' : 'rosL').focus();
+}
+$('rosOpen').addEventListener('click', () => free ? rosShow() : pinAsk(() => { relock(); rosShow(); }, 'ตั้งค่าตารางกะ')); // ปลดล็อกเฉพาะหน้าต่างนี้ ไม่ปลดประเภทและ Variance
+$('rosF').addEventListener('submit', async e => {
+  e.preventDefault(); if ($('rosOk').disabled) return; const r = rec(), old = ros[r.center], raw = $('rosL').value.trim(), id = raw ? SALES.linkId(raw) : old?.id, lead = COGS.num($('rosN').value);
+  if (!id) return rosErr(raw ? 'ลิงก์นี้ใช้ไม่ได้ คัดลอกจากช่องที่อยู่ของตารางกะมาทั้งบรรทัด' : 'วางลิงก์ก่อน');
+  const c = old?.id === id ? old : { id, tabs: {}, m: {}, fix: {} };
+  if (c !== old) {
+    $('rosOk').disabled = true; $('rosOk').textContent = 'กำลังตรวจ…'; rosErr(''); let bad = '';
+    try { if (!await rosRead(r, c)) bad = `ไม่พบตารางกะรอบ ${days2(COGS.payRound(r.end))} ในลิงก์นี้`; } catch (x) { bad = x.code === 'offline' ? 'ไม่มีอินเทอร์เน็ต ลองใหม่อีกครั้ง' : 'เปิดตารางนี้ไม่ได้ ต้องตั้งให้ทุกคนที่มีลิงก์ดูได้'; }
+    $('rosOk').disabled = false; $('rosOk').textContent = 'บันทึก'; if (!$('ros').open) return; if (bad) return rosErr(bad);
+  }
+  c.lead = Math.min(99, Math.max(0, Math.round(lead) || 0)); ros[r.center] = c; rosSave(); rosAt.clear(); if (c !== old) rosAt.set(staffKey(r), {}); $('ros').close(); month(r);
+});
+$('rosOff').addEventListener('click', e => again(e.currentTarget, 'กดอีกครั้งเพื่อเลิกใช้', () => { delete ros[rec().center]; rosSave(); rosAt.clear(); $('ros').close(); month(rec()); }));
+$('rosNo').addEventListener('click', () => $('ros').close());
+$('ros').addEventListener('close', () => { $('rosL').value = ''; });
 
 /* ---------- ปรับแต่งราย Item ---------- */
 const before = () => shared ? { items: shared.items, groups: shared.groups } : { items: {} }; // ค่าก่อนแก้: ค่ากลาง ถ้าไม่รู้ค่ากลางใช้ค่าตั้งต้น

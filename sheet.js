@@ -74,6 +74,6 @@ const SALES = (() => {
     };
   }
   const web = async u => { let r; try { r = await fetch(u, { credentials: 'omit' }); } catch { throw err(navigator.onLine === false ? 'offline' : 'closed'); } if (!r.ok) throw err('closed'); return r.text(); };
-  return { linkId, codes, names, same, daily, rightYear, reader, web };
+  return { linkId, codes, names, same, body, daily, rightYear, reader, web };
 })();
 if (typeof module !== 'undefined') module.exports = SALES;

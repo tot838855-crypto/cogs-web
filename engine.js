@@ -375,16 +375,18 @@ const COGS = (() => {
   }
 
   // ค่าแรง (COL) ของเดือนใช้รอบพนักงาน: วันที่ 21 เดือนก่อน ถึง 20 เดือนนี้
-  const PAY = { full: 16000, part: 10400 };
+  const PAY = { full: 16000, part: 10400, hour: 50, meal: 50 };
   function payRound(end) {
     const [y, m] = end.split('-').map(Number), two = n => String(n).padStart(2, '0');
     return { start: `${m === 1 ? y - 1 : y}-${two(m === 1 ? 12 : m - 1)}-21`, end: `${y}-${two(m)}-20` };
   }
-  // pay = ค่าแรงต่อคน  s = {full, part: จำนวนคน, fullB, partB: ยอดเงินที่พิมพ์แทน, all: ยอดรวมที่พิมพ์แทน} ไม่มีอะไรเลย = null
-  function labor(s = {}, pay = PAY) {
-    const one = k => s[k + 'B'] ?? (s[k] == null ? null : Math.round(s[k] * pay[k] * 100) / 100), full = one('full'), part = one('part');
-    const sum = full == null && part == null ? null : Math.round(((full || 0) + (part || 0)) * 100) / 100;
-    return { full, part, sum, total: s.all ?? sum, typed: s.all != null ? 'all' : s.fullB != null || s.partB != null ? 'row' : '' };
+  /* pay = ค่าแรงต่อคน และต่อชั่วโมง/ค่าข้าวต่อวันของ Part-time  s = {full, part: จำนวนคน, fullB, partB: ยอดเงินที่พิมพ์แทน, all: ยอดรวมที่พิมพ์แทน} ไม่มีอะไรเลย = null
+     R = {full: จำนวนคน, hours, meals: วันที่ทำครบ 8 ชม.} จากตารางกะ ถ้ามี Part-time คิดตามชั่วโมงแทนจำนวนคน */
+  function labor(s = {}, pay = PAY, R = null) {
+    const round = v => Math.round(v * 100) / 100, n = s.full ?? R?.full;
+    const full = s.fullB ?? (n == null ? null : round(n * pay.full)), part = s.partB ?? (R ? round(R.hours * pay.hour + R.meals * pay.meal) : s.part == null ? null : round(s.part * pay.part));
+    const sum = full == null && part == null ? null : round((full || 0) + (part || 0));
+    return { full, part, sum, total: s.all ?? sum, typed: s.all != null ? 'all' : s.fullB != null || s.partB != null ? 'row' : R && s.full != null ? 'count' : '' };
   }
 
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
