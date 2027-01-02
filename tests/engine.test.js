@@ -149,3 +149,30 @@ test('COL = จำนวนคน × ค่าแรง ยอดที่พิ
   const one = COGS.labor({ full: 6, part: 11, all: 205432.75 }); assert.deepEqual([one.sum, one.total, one.typed], [210400, 205432.75, 'all']);
   const pay = { full: 16500, part: 10400.5 }; assert.deepEqual([COGS.labor({ full: 6, part: 2 }, pay).full, COGS.labor({ full: 6, part: 2 }, pay).total, COGS.labor({ partB: 5 }, pay).total], [99000, 119801, 5]);
 });
+
+/* ---------- เฉลี่ยใช้/วันรวมไฟล์เก่า ---------- */
+const P = (start, end, use, more = {}) => ({ id: start + end, center: 'c', start, end, items: Object.entries({ x: use, ...more }).map(([item, actual]) => ({ group: 'Protein', item, unit: 'KG', price: 1, open: 0, recv: 0, trans: 0, prod: 0, actual, theo: 0, usage: 0, close: 10, vari: actual })) });
+const avg = (r, olds, name = 'x') => { const i = COGS.analyze(r, {}, [], olds).items.find(i => i.item === name); return [Math.round(i.day * 1e6) / 1e6, i.avg.days, i.avg.files]; };
+test('เฉลี่ยใช้/วันรวมไฟล์เก่า: ไฟล์วันเดียวที่นับเพี้ยนกลับมาเป็นค่าปกติ', () => {
+  const dec = P('2026-12-01', '2026-12-31', 78), a = COGS.analyze(P('2027-01-01', '2027-01-01', -14), {}, [], [dec]);
+  assert.equal(a.items[0].day, 2); assert.equal(a.items[0].left, 5); assert.deepEqual(a.pace, { days: 32, files: 2, start: '2026-12-01' });
+  assert.equal(a.days, 1); assert.equal(a.items[0].useB, -14); // ยอดเงินและ COG ยังเป็นของไฟล์นี้อย่างเดียว
+});
+test('เฉลี่ยใช้/วันรวมไฟล์เก่า: วันที่ซ้อนกันไม่นับซ้ำ', () => {
+  const w = P('2026-12-15', '2026-12-21', 14), m = P('2026-12-01', '2026-12-21', 63), w0 = P('2026-12-08', '2026-12-14', 21);
+  assert.deepEqual(avg(w, [m]), [3, 21, 2]); assert.deepEqual(avg(w, [w0, m]), [3, 21, 2]); assert.deepEqual(avg(w, [w0]), [2.5, 14, 2]); assert.deepEqual(avg(m, [w, w0]), [3, 21, 1]);
+  // เหลื่อมกันวันเดียว: 1–30 พ.ย. คิดเฉพาะ 29 วันที่ยังไม่นับ
+  assert.deepEqual(avg(P('2026-11-30', '2026-12-07', 16), [P('2026-11-01', '2026-11-30', 120)]), [Math.round((16 + 116) / 37 * 1e6) / 1e6, 37, 2]);
+});
+test('เฉลี่ยใช้/วันรวมไฟล์เก่า: ครบ 28 วันแล้วหยุด ไม่เอาไฟล์ใหม่กว่า สาขาอื่น หรือเก่าเกินไป', () => {
+  const nov = P('2026-11-01', '2026-11-30', 300), dec = P('2026-12-01', '2026-12-31', 62);
+  assert.deepEqual(avg(dec, [nov]), [2, 31, 1]); assert.deepEqual(avg(nov, [dec]), [10, 30, 1]);
+  assert.deepEqual(avg(P('2027-01-01', '2027-01-01', 2), [nov, dec]), [2, 32, 2]);
+  const one = P('2027-01-10', '2027-01-10', 7); assert.deepEqual(avg(one, [{ ...dec, center: 'd' }]), [7, 1, 1]); assert.deepEqual(avg(one, [P('2026-10-01', '2026-10-31', 310)]), [7, 1, 1]);
+});
+test('เฉลี่ยใช้/วันรวมไฟล์เก่า: ของที่ยังไม่ได้นับใช้ไฟล์ก่อนหน้า ของใหม่ใช้เฉพาะไฟล์ที่มี', () => {
+  const dec = P('2026-12-01', '2026-12-31', 62, { ถุงมือ: 31 }), jan = P('2027-01-01', '2027-01-05', 10, { ถุงมือ: 0, ใหม่: 5 });
+  assert.deepEqual(avg(jan, [dec], 'ถุงมือ'), [1, 31, 1]); assert.deepEqual(avg(jan, [dec], 'ใหม่'), [1, 5, 1]);
+  assert.deepEqual(avg(P('2027-01-01', '2027-01-31', 62, { ถุงมือ: 0 }), [dec], 'ถุงมือ'), [0, 31, 1]); // ครบเดือนแล้วยังเป็นศูนย์ = ไม่ได้ใช้จริง
+  const kg = P('2026-12-01', '2026-12-31', 62); kg.items[0].unit = 'BAG'; assert.deepEqual(avg(P('2027-01-01', '2027-01-01', 3), [kg]), [3, 1, 1]); // หน่วยเปลี่ยน รวมกันไม่ได้
+});

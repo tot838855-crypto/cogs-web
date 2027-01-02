@@ -83,8 +83,9 @@ const ORDER = (() => {
 
   /* คำนวณทั้งหน้า
      base = รายงานล่าสุดของสาขา, count = {date, list:[{item,count}]} จากไฟล์ Closing ที่ใหม่กว่า, olds = รายงานรอบอื่นของสาขาเดียวกัน
+     pace = COGS.pace ของ base ใช้เฉลี่ยรวมไฟล์เก่า ให้ตรงกับเฉลี่ยใช้/วันในหน้ารายงาน
      st = ค่าที่คนใส่ {stock:{item:{v,d}}, pend:{item:{v,at,t}}, pack, rounds, sent:[{round,arrive,t,items}], rate, buf}, week = ผลจาก COGS.weekSplit, at = {d,t} */
-  function build({ base, count, olds = [], st = {}, week, at, pick = {} }) {
+  function build({ base, count, olds = [], st = {}, week, at, pick = {}, pace = null }) {
     const sent = st.sent || [], buf = st.buf ?? 1, N = gap(base.start, base.end) + 1;
     const f = week && !week.real && week.per[0] > 0 && week.per[1] > 0 ? week.per.map(p => p * (week.n[0] + week.n[1])) : [1, 1];
     const w = d => { const x = dow(d); return f[x >= 1 && x <= 4 ? 0 : 1]; }, load = (a, b) => { let t = 0; for (let d = a; d <= b; d = add(d, 1)) t += w(d); return t; };
@@ -103,11 +104,14 @@ const ORDER = (() => {
       if (UNUSED.test(i.item) && ![i.open, i.recv, i.actual, i.close, cnt.get(i.item), st.stock?.[i.item]?.v].some(v => v > 0)) continue;
       const c = by[roundOf(i.group, i.item)], n = i.item, typed = st.stock?.[n], use = typed && typed.d > (cnt.has(n) ? count.date : base.end) ? typed : null;
       // ใช้วันละ: จากรายงาน ถ้ามียอดนับใหม่และสมเหตุผลให้รวมเข้าไปด้วย ถ้ารายงานไม่มียอดใช้ ดูรอบก่อน แล้วจึงคิดจากยอดที่นับได้
-      let rate = Math.max(0, i.actual) / N, from = rate > 0 ? 'report' : '', stock = i.close, day = base.end, soft = false;
+      const long = i.actual ? pace?.of(i) : null, U = long ? long.use : i.actual, D = long ? long.days : N;
+      let rate = Math.max(0, U) / D, from = rate > 0 ? 'report' : '', stock = i.close, day = base.end, soft = false;
+      const was = i.actual ? null : pace?.of(i); if (was?.use > 0) { rate = was.use / was.days; from = 'old'; stock = Math.max(0, i.close - rate * N); soft = true; }
       if (!rate) { const o = olds.find(o => o.start && o.items.some(x => x.item === n && x.actual > 0)); if (o) { rate = o.items.find(x => x.item === n).actual / (gap(o.start, o.end) + 1); from = 'old'; stock = Math.max(0, i.close - rate * N); soft = true; } }
       const measured = (v, d) => { // ใช้ไปเท่าไรตั้งแต่ต้นรอบจนถึงสิ้นวัน d เมื่อนับได้ v
         const span = gap(base.end, d), used = i.close + came(n, add(base.end, 1), d) - v, near = rate * span; if (span < 0) return;
-        if (from === 'report') { if (span > 0 && used >= near * .3 && used <= near * 3) rate = (i.actual + used) / (N + span); }
+        if (from === 'report') { if (span > 0 && used >= near * .3 && used <= near * 3) rate = (U + used) / (D + span); }
+        else if (was?.use > 0) { const n = N + span, mid = was.use / was.days * n; if (used >= mid * .3 && used <= mid * 3) { rate = (was.use + used) / (was.days + n); from = 'count'; } }
         else if (used > EPS) { rate = used / (N + span); from = 'count'; }
         else if (!rate) from = 'still';
       };

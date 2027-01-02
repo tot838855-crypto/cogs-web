@@ -199,3 +199,14 @@ test('Lead Time ตามตารางรอบส่ง ของที่ไ
   assert.deepEqual(L('Drinks', 'นมสด', { milk: { days: { 1: 2, 4: 5 }, cut: '', v: 2 } }), [2, 5]); assert.deepEqual(L('Other Foods', 'พวงกุญแจ', { rest: { days: { 2: 6 }, cut: '', v: 2 } }), [6, 6]);
   assert.deepEqual(L('Drinks', 'Syrup Coke(1*20 Lt.)', { drink: { days: { 1: 1, 4: 1 }, cut: '' } }), [0, 0]); assert.equal(L('Drinks', 'นมสด', { milk: { days: {}, cut: '', v: 2 } }), null);
 });
+
+test('ใช้วันละรวมไฟล์เก่า ตรงกับเฉลี่ยใช้/วันในหน้ารายงาน', () => {
+  const COGS = require('../engine.js'), n = 'กระดาษเช็ดมือ (1x24)', rec = (start, end, bone, tissue) => ({ id: start, center: 'c', start, end, items: [it('Protein', BONE, 'KG', { actual: bone, close: 40 }), it('Cleaning Supplies', n, 'EA(ea/ea)', { actual: tissue, close: 50 })] });
+  const jan = rec('2027-01-01', '2027-01-01', 90, 0), dec = rec('2026-12-01', '2026-12-31', 230, 62), at = { d: '2027-01-02', t: '08:00' };
+  const go = o => { const r = O.build({ base: jan, at, pace: COGS.pace(jan, [dec]), ...o }); return [row(r, BONE), row(r, n)]; }, [b, t] = go();
+  assert.equal(b.rate, 10); assert.equal(b.from, 'report'); assert.equal(b.left, 40); assert.equal(b.rate, COGS.analyze(jan, {}, [], [dec]).items[0].day);
+  assert.equal(t.rate, 2); assert.equal(t.from, 'old'); assert.equal(t.left, 48); // รายงานนี้ยังไม่ได้นับ หักที่น่าจะใช้ไป 1 วัน
+  assert.equal(O.build({ base: jan, at }).cards.flatMap(c => c.rows).find(x => x.item === BONE).rate, 90); // ไม่มีไฟล์เก่า
+  const c = go({ count: { date: '2027-01-02', list: [{ item: BONE, count: 28 }, { item: n, count: 46 }] }, at: { d: '2027-01-03', t: '08:00' } });
+  assert.equal(c[0].rate, (320 + 12) / 33); assert.equal(c[1].rate, (62 + 4) / 33); assert.equal(c[1].from, 'count'); assert.equal(c[1].left, 46);
+});

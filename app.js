@@ -25,7 +25,8 @@ function span(r) {
 const byDate = (a, b) => (b.end || '').localeCompare(a.end || '') || (a.start || '').localeCompare(b.start || '') || a.center.localeCompare(b.center);
 const rec = () => recs.get(cur);
 // "Item ใหม่" = ไม่เคยอยู่ในรอบอื่นของสาขาเดียวกันที่จบก่อนรอบนี้
-const analyze = r => Object.assign(COGS.analyze(r, cfg, [...recs.values()].filter(o => o.id !== r.id && o.center === r.center && (o.end || '') < (r.end || ''))), { draft: isDraft() });
+const mates = r => [...recs.values()].filter(o => o.id !== r.id && o.center === r.center);
+const analyze = (r, olds = mates(r)) => Object.assign(COGS.analyze(r, cfg, mates(r).filter(o => (o.end || '') < (r.end || '')), olds), { draft: isDraft() });
 
 /* ---------- ค่ากลางของทุกสาขา ---------- */
 // กด "เสร็จ" แล้วค่าไปอยู่ที่เก็บกลาง ทุกเครื่องโหลดจากที่เดียวกัน ค่าที่ยังส่งไม่ได้เป็นฉบับร่างและมีป้ายบอก
@@ -418,7 +419,7 @@ function list() {
   const q = $('q').value.trim().toLowerCase(), g = $('fg').value, f = VIEW[$('fv').value];
   const a = A.items.filter(i => (!q || i.item.toLowerCase().includes(q)) && (!g || i.group === g) && f(i));
   if (sort.k) a.sort((x, y) => (x[sort.k] == null) - (y[sort.k] == null) || (typeof x[sort.k] === 'string' ? x[sort.k].localeCompare(y[sort.k], 'th') : x[sort.k] - y[sort.k]) * sort.dir);
-  $('count').textContent = `${a.length} จาก ${A.items.length} รายการ · ใช้จริง ${b2(a.reduce((t, i) => t + i.useB, 0))} บาท${A.days ? ` · เฉลี่ยใช้/วัน = Actual ÷ ${A.days} วัน · พอใช้อีก = Closing ÷ เฉลี่ยใช้/วัน นับต่อจากวันสุดท้ายของรอบ` : ''}`;
+  $('count').textContent = `${a.length} จาก ${A.items.length} รายการ · ใช้จริง ${b2(a.reduce((t, i) => t + i.useB, 0))} บาท${A.days ? ` · เฉลี่ยใช้/วัน ${A.pace.files > 1 ? `รวมไฟล์เก่าตั้งแต่ ${short(A.pace.start)} ได้ ${A.pace.days} วัน` : `= Actual ÷ ${A.days} วัน`} · พอใช้อีก = Closing ÷ เฉลี่ยใช้/วัน นับต่อจากวันสุดท้ายของรอบ` : ''}`;
   $('list').className = a.length <= 300 ? 'pin' : '';
   $('list').innerHTML = `<thead><tr>${COLS.map(([k, t, c]) => `<th class="${c || ''}" aria-sort="${sort.k === k ? sort.dir > 0 ? 'ascending' : 'descending' : 'none'}"><button type="button" data-k="${k}">${t}${sort.k === k ? sort.dir > 0 ? ' ↑' : ' ↓' : ''}</button></th>`).join('')}</tr></thead><tbody>${a.map(i => `<tr>${COLS.map(([k, , c]) => {
     if (k === 'item') return `<td class="nm l">${esc(i.item)}${i.fresh ? '<span class="tag">ใหม่</span>' : ''}</td>`;
@@ -435,7 +436,7 @@ function compare(all) {
   $('cmpNote').textContent = all.length > 1 ? 'กดชื่อรอบเพื่อเปิดดู รอบที่ช่วงวันที่ซ้อนกันนับแยกกัน'
     : 'มีรอบเดียว อัปโหลดไฟล์รอบอื่นเพิ่มได้ หรืออัปโหลดไฟล์ Excel ที่รวมหลายรอบไว้ในเล่มเดียว';
   $('compare').innerHTML = `<thead><tr><th class="l">รอบ</th><th>Item</th><th>ยอดขาย</th><th>Food</th><th>Paper</th><th>COG รวม</th><th>Waste</th><th>Variance</th></tr></thead><tbody>${all.map(r => {
-    const a = r.id === cur ? A : analyze(r), c = k => { const l = a.line[k]; return `<td class="${l.over ? 'o' : ''}">${l.pct == null ? b0(l.baht) + ' บาท' : pc(l.pct)}${k === 'total' && l.pct != null ? `<span class="mini"><i style="width:${Math.min(100, Math.max(0, l.pct) / (l.target * 1.6) * 100)}%"></i><u></u></span>` : ''}</td>`; };
+    const a = r.id === cur ? A : analyze(r, []), c = k => { const l = a.line[k]; return `<td class="${l.over ? 'o' : ''}">${l.pct == null ? b0(l.baht) + ' บาท' : pc(l.pct)}${k === 'total' && l.pct != null ? `<span class="mini"><i style="width:${Math.min(100, Math.max(0, l.pct) / (l.target * 1.6) * 100)}%"></i><u></u></span>` : ''}</td>`; };
     return `<tr class="${r.id === cur ? 'on' : ''}"><td class="l"><button type="button" data-open="${esc(r.id)}">${esc(span(r))}</button></td><td>${r.items.length}</td><td>${r.sale ? b2(r.sale) : 'ยังไม่ใส่'}</td>${['food', 'paper', 'total', 'waste', 'variance'].map(c).join('')}</tr>`;
   }).join('')}</tbody>`;
   $('xlsxAll').hidden = !downloads || all.length < 2;
@@ -821,7 +822,7 @@ const oState = () => { const s = orders[orderBase().center] ??= {}; for (const k
 function orderCalc() {
   const raw = orderBase(), st = oState(), w1 = waitOf(raw), p = w1?.date > raw.end ? w1 : null, pair = pairOf(raw), base = pair ? COGS.counted(withBase(raw, pair), pair.count) : raw, at = ORDER.now(Date.now());
   const w = COGS.weekSplit(base.start, base.end) || (st.week?.id === base.id ? st.week.w : null); if (!w) split(base, 'o:' + base.id, w => { st.week = { id: base.id, w }; saveOrders(); }, () => location.hash === '#order' && orderPage());
-  O = ORDER.build({ base, count: p ? { date: p.date, list: p.count } : null, olds: [...recs.values()].filter(r => r.center === base.center && r.id !== base.id && (r.end || '') < base.end).sort(byDate), st, week: w, at, pick: oPick });
+  O = ORDER.build({ base, count: p ? { date: p.date, list: p.count } : null, olds: [...recs.values()].filter(r => r.center === base.center && r.id !== base.id && (r.end || '') < base.end).sort(byDate), st, week: w, at, pick: oPick, pace: COGS.pace(base, mates(raw)) });
   O.base = base; O.plan = p || pair;
   oRows = O.cards.flatMap(c => c.rows.map(r => { const d = c.slot && st.draft[`${c.id}|${c.slot.arrive}`]?.[r.item]; return Object.assign(r, { card: c, own: d != null, order: c.slot ? d ?? r.qty : 0 }); }));
 }

@@ -3,6 +3,7 @@
 const COGS_XLSX = (() => {
   const GREEN = 'FF274E13', YELLOW = 'FFFFE599', GREY = 'FFC0C0C0';
   const fill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+  const plus = v => { const x = Math.round(v * 1e6) / 1e6; return x ? (x < 0 ? '-' : '+') + Math.abs(x) : ''; }; // ยอดใช้จากไฟล์เก่าที่รวมในค่าเฉลี่ย
   const crit = s => '"' + s.replace(/[~*?]/g, '~$&').replace(/"/g, '""') + '"';
 
   function addSheet(wb, rec, a, name, lead) {
@@ -23,7 +24,7 @@ const COGS_XLSX = (() => {
       [[`D${r}*M${r}`, it.varB], [`J${r}*D${r}`, it.theoB], [`N${r}+O${r}`, it.useB]].forEach(([formula, result], i) => {
         const c = ws.getCell(r, 14 + i); c.value = { formula, result }; c.numFmt = '#,##0.00'; c.fill = fill(YELLOW);
       });
-      if (a.days) [[`I${r}/${a.days}`, it.day, '#,##0.000'], [`IF(I${r}>0,MAX(L${r},0)/Q${r},"")`, it.left ?? '', '#,##0.0']].forEach(([formula, result, fmt], i) => {
+      if (a.days) [[it.avg.files > 1 || it.avg.use !== it.actual ? `(I${r}${plus(it.avg.use - it.actual)})/${it.avg.days}` : `I${r}/${it.avg.days}`, it.day, '#,##0.000'], [`IF(Q${r}>0,MAX(L${r},0)/Q${r},"")`, it.left ?? '', '#,##0.0']].forEach(([formula, result, fmt], i) => {
         const c = ws.getCell(r, 17 + i); c.value = { formula, result }; c.numFmt = fmt;
       });
       const d = a.days && lead?.(it); if (d) { const c = ws.getCell(r, 19); c.value = d[0] === d[1] ? d[0] : d.join('–'); c.alignment = { horizontal: 'right' }; }

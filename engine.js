@@ -154,16 +154,49 @@ const COGS = (() => {
 
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
 
-  function analyze(rec, cfg = {}, others = []) {
+  /* ใช้เฉลี่ยต่อวัน: รวมรายงานนี้กับรายงานเก่าของสาขาเดียวกัน ย้อนไปทีละไฟล์จนได้อย่างน้อย ENOUGH วัน
+     วันที่ซ้อนกันนับครั้งเดียว: ไฟล์เก่าที่ครอบช่วงที่นับแล้วหักยอดนั้นออก ไฟล์ที่เหลื่อมกันคิดเฉพาะวันที่ยังไม่นับ
+     ไฟล์ล่าสุดที่ใช้เป็นศูนย์ = ยังไม่ได้นับของ (ของใช้นับสิ้นเดือน) ข้ามไปใช้ไฟล์ก่อนหน้า */
+  const ENOUGH = 28, REACH = 60;
+  function pace(rec, olds = []) {
+    if (!rec.start || !rec.end) return null;
+    const no = d => Math.round(Date.parse(d) / 864e5), last = no(rec.end);
+    const list = [rec, ...olds.filter(o => o.id !== rec.id && o.center === rec.center && o.start && o.end && o.end <= rec.end && last - no(o.end) <= REACH)
+      .sort((x, y) => y.end.localeCompare(x.end) || x.start.localeCompare(y.start))].map(r => ({ r, a: no(r.start), b: no(r.end) }));
+    const find = (f, i) => { // กลุ่มเปลี่ยนได้แต่ชื่อกับหน่วยต้องตรง
+      if (!f.key) { f.key = new Map(); f.name = new Map(); for (const x of f.r.items) { f.key.set(x.group + '|' + x.item, x); f.name.set(x.item, x); } }
+      const x = f.key.get(i.group + '|' + i.item) || f.name.get(i.item); return x && x.unit === i.unit ? x : null;
+    };
+    const walk = use => {
+      const got = []; let n = 0;
+      for (const f of list) {
+        if (n >= ENOUGH) break;
+        const u = use(f); if (u == null || !got.length && !u && last - f.a + 1 < ENOUGH) continue;
+        const free = []; for (let d = f.a; d <= f.b; d++) if (!got.some(p => p.days.includes(d))) free.push(d);
+        if (!free.length) continue;
+        const inside = got.filter(p => p.days[0] >= f.a && p.days[p.days.length - 1] <= f.b);
+        const rest = f.b - f.a + 1 - sum(inside, p => p.days.length);
+        got.push({ days: free, use: (u - sum(inside, p => p.use)) * free.length / rest }); n += free.length;
+      }
+      return { use: sum(got, p => p.use), days: n, files: got.length, from: Math.min(...got.map(p => p.days[0])) };
+    };
+    const all = walk(() => 1);
+    return { days: all.days, files: all.files, start: addDays(rec.end, all.from - last),
+      of: i => { const w = walk(f => f.r === rec ? i.actual : find(f, i)?.actual); return w.days ? w : { use: i.actual, days: last - no(rec.start) + 1, files: 1 }; } };
+  }
+
+  // others = รอบก่อนหน้า ใช้ดูว่า Item ไหนใหม่, olds = ไฟล์เก่าที่เอามาเฉลี่ยใช้/วันด้วย
+  function analyze(rec, cfg = {}, others = [], olds = []) {
     const targets = { ...TARGETS, ...cfg.targets };
     const seen = new Set(others.flatMap(o => o.items.map(i => i.item)));
     // จำนวนวันในรายงาน นับทั้งวันแรกและวันสุดท้าย
     const d = rec.start && rec.end ? Math.round((Date.parse(rec.end) - Date.parse(rec.start)) / 864e5) + 1 : 0, days = d > 0 ? d : null;
+    const P = days ? pace(rec, olds) : null;
     const items = rec.items.map(i => {
-      const ru = rule(i.group, cfg, i.item), varB = i.price * i.vari, theoB = i.theo * i.price;
-      return { ...i, ...ru, varB, theoB, useB: varB + theoB, wasteB: i.usage * i.price, day: days ? i.actual / days : null,
+      const ru = rule(i.group, cfg, i.item), varB = i.price * i.vari, theoB = i.theo * i.price, w = P?.of(i), day = w ? w.use / w.days : null;
+      return { ...i, ...ru, varB, theoB, useB: varB + theoB, wasteB: i.usage * i.price, day, avg: w,
         // ของคงเหลือพอใช้อีกกี่วัน: คิดได้เฉพาะ Item ที่มีการใช้
-        left: days && i.actual > 0 ? Math.max(0, i.close) / (i.actual / days) : null,
+        left: day > 0 ? Math.max(0, i.close) / day : null,
         noRecipe: i.theo === 0 && i.actual !== 0, fresh: seen.size > 0 && !seen.has(i.item) };
     });
     const inVar = items.filter(i => i.inVar);
@@ -193,7 +226,7 @@ const COGS = (() => {
     const off = (a, b) => Math.abs(a - b) > 0.02 + Math.abs(a) * 1e-6;
 
     return {
-      items, days, groups, lines, line: Object.fromEntries(lines.map(l => [l.key, l])), sale, targets, wasteAuto,
+      items, days, pace: P && { days: P.days, files: P.files, start: P.start }, groups, lines, line: Object.fromEntries(lines.map(l => [l.key, l])), sale, targets, wasteAuto,
       noRecipeB: sum(noRecipe, i => i.varB), recipeVarB: baht.variance - sum(noRecipe, i => i.varB),
       checks: {
         noRecipe: noRecipe.sort((a, b) => Math.abs(b.varB) - Math.abs(a.varB)),
@@ -357,6 +390,6 @@ const COGS = (() => {
   const pack = r => ({ ...r, items: r.items.map(i => FIELDS.map(f => i[f])) });
   const unpack = r => ({ ...r, items: (r.items || []).map(a => Object.fromEntries(FIELDS.map((f, k) => [f, a[k]]))) });
 
-  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, counted, today, addDays, analyze, rule, itemKey, PAY, payRound, labor, pack, unpack };
+  return { FIELDS, LABEL, TARGETS, num, dates, parseSheet, parseBook, parseCount, parseMix, weekSplit, counted, today, addDays, pace, analyze, rule, itemKey, PAY, payRound, labor, pack, unpack };
 })();
 if (typeof module !== 'undefined') module.exports = COGS;
